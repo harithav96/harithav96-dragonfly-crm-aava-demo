@@ -1,0 +1,1036 @@
+# 1. Document Information
+
+- **Project name:** DRAGONFLY — Contact Relationship Management
+- **Document title:** High-Level Design (HLD) — Contact Relationship Management
+- **Version:** 1.0
+- **Status:** Draft for architecture and stakeholder review
+- **Source documents:**
+  - `Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Document Control; Sections 1–25
+  - Workflow technology input parameters: frontend `Vue.js`, backend `Node.js + NestJS`, database `PostgreSQL`, infra `None`
+- **Purpose:** Define an evidence-driven high-level architecture for the Contact Relationship Management capability, translating documented business and solution context into architectural components, boundaries, workflows, integrations, data movement, decisions, risks, and open items.
+
+# 2. Executive Summary
+
+## 2.1 Business context
+
+Contact Relationship Management is intended to maintain a durable relationship between one external contact (Friends & Family, F&F) and one incarcerated individual (II) within an agency, while managing independent authorization outcomes for communication products such as Voice, Video, Email, and future Text (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 2; PA-002).
+
+## 2.2 Problem statement
+
+The documented problem is not simply storing contact pairs. The capability must separate:
+- the durable relationship itself,
+- product-specific authorization outcomes,
+- externally owned policy/configuration,
+- externally owned eligibility/suspension outcomes,
+- externally managed notification delivery and identity ownership.
+
+This separation is central because the relationship must persist independently of product authorization outcomes, site policy changes, and future product enablement (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 2; Sections 6, 11, 12; PA-008; RL-001).
+
+## 2.3 Proposed solution overview
+
+The documented target capability is a central relationship-management domain that:
+- creates and maintains the durable F&F-to-II relationship,
+- maintains separate Pair-Product Requests / product-specific authorization states,
+- consumes effective policy and site-aware product availability,
+- supports F&F-initiated and agency-feed-driven entry paths,
+- routes manual approvals to facility staff,
+- presents a unified operational view of relationship, product authorization, and external eligibility outcomes,
+- publishes outcomes to authorized dependent capabilities (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 4.1, 7.1, 7.2, 8, 13, 15; CC-006).
+
+## 2.4 Major architectural characteristics
+
+- Relationship-centric domain with separate product authorization model
+- Site-aware policy-driven workflow branching
+- Human-in-the-loop decisioning for manual approval
+- Aggregated read/view model without assuming ownership of identity, policy, eligibility, or notification delivery
+- Evidence-driven handling of incomplete, pending, approved, and rejected product authorization states
+- Audit-centric operational history (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 6, 8, 9, 10, 13)
+
+## 2.5 Key architectural boundaries
+
+The capability does **not** own:
+- F&F or II identity profiles,
+- policy authoring,
+- eligibility decisions,
+- communication session execution,
+- notification delivery,
+- detailed feed reconciliation/merge implementation (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 4.2, 4.3, 14, 24).
+
+**Current-State Architecture: NOT SPECIFIED IN SOURCE DOCUMENTS.**
+
+# 3. Solution Overview
+
+## 3.1 Business context
+
+The solution sits within a correctional communication domain where relationship management must unify information across multiple communication products while preserving ownership boundaries for authoritative upstream and downstream capabilities (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 2, 4.2, 15).
+
+## 3.2 Solution objectives
+
+The documented objectives are to:
+- maintain one durable relationship between one F&F contact and one II within an agency (CR-001),
+- support separate product authorization for each applicable product (PA-001, PA-002),
+- evaluate requests using effective site-aware policy (PO-001 to PO-006),
+- support manual and automatic approval paths (PA-005, PA-006),
+- provide unified operational visibility (CC-003, CC-004),
+- preserve auditability and role-scoped access (CC-001, CC-005).
+
+## 3.3 Major capabilities
+
+- Durable relationship management
+- Relationship source management
+- Pair-product request management
+- Product-specific authorization management
+- Policy-driven approval processing
+- Automatic/manual approval routing
+- Evidence/document support
+- Agency feed normalization to the same domain model
+- Relationship lifecycle and block management
+- Unified search and relationship status view
+- Audit history
+- Outcome publication to dependent capabilities
+- Future product enablement support (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 4, 6, 7, 8, 11, 12, 13, 19)
+
+## 3.4 Scope
+
+**DOCUMENTED / IN SCOPE**
+- F&F-initiated pair request
+- Customer feed integrations
+- Durable relationship record
+- Independent Voice, Video and Email authorization
+- Automatic and Manual approval by product
+- Incomplete, Pending, Approved and Rejected statuses
+- Agency review by all or individual products
+- Site-aware availability and approval mode
+- Unified status view
+- Audit history (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 18)
+
+## 3.5 Out of scope
+
+**DOCUMENTED / OUT OF SCOPE OR FUTURE**
+- II Invite a Friend
+- Text notification for F&F registration
+- Attorney classification and privileges
+- Product-specific F&F or II blocking beyond documented phase-1 direction
+- Maximum pair limits
+- Mass upload from UI and advanced reconciliation
+- Automated record merge
+- Relationship ending and reestablishment (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 18)
+
+## 3.6 Key design drivers
+
+- Durable relationship must remain separate from product approval status
+- Product authorization must support channel-specific outcomes
+- Site-aware policy evaluation is mandatory before product request creation
+- Manual review must support facility-scoped staff decisioning
+- Unified view must include external eligibility/suspension outcomes without owning them
+- Audit trail is mandatory
+- Duplicate handling and agency-feed behavior contain unresolved decisions that affect design completion (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, CR-003; PA-008; PO-001 to PO-006; CC-004; CC-005; D-06)
+
+# 4. Architecture Context
+
+## 4.1 System context
+
+The Contact Relationship Management capability is the bounded domain that manages durable F&F-to-II relationships and their product-specific authorization outcomes. It operates between user-facing experiences, administrative review interfaces, policy configuration, external/customer feed sources, and dependent consuming capabilities.
+
+## 4.2 Actors
+
+- Friends & Family (F&F)
+- Incarcerated Individual (II) as relationship counterpart
+- Facility staff / facility admin
+- Internal policy team / policy UI users
+- Authorized users performing search/view/admin actions
+- Agency / customer feed provider (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 5, 7.1, 7.2, 13, 21, 22)
+
+## 4.3 Internal systems
+
+- Securus Online (F&F web/app)
+- Facility admin portal / Securus One
+- Internal policy UI / Protoss / Protos
+- II tablet contact app
+- Product applications (Voice, Video, Email, Text apps)
+- Contact Relationship Management capability (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 5, 15; Walkthrough 15:10–16:12; 32:24–36:36)
+
+## 4.4 External systems
+
+- External agency system / customer feed
+- Eligibility capability
+- Notification capability
+- Future external identity verification service
+- Manual review external lists are discussed operationally, but technical integration is **NOT SPECIFIED** (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 4.2, 7.2, 10, 15, 21)
+
+## 4.5 System boundaries
+
+Inside the capability:
+- relationship management,
+- pair-product request management,
+- product authorization state management,
+- lifecycle and block history,
+- unified view aggregation,
+- audit history,
+- publication of outcomes.
+
+Outside the capability:
+- identity ownership,
+- policy authoring,
+- eligibility authority,
+- communication product execution,
+- notification delivery,
+- detailed feed reconciliation design (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 4.1–4.3, 12, 13, 14)
+
+## 4.6 System context diagram
+
+The diagram below shows the documented ecosystem boundary and major interactions. Where a relationship reflects a workflow-supplied technology allocation, that allocation is represented later in the logical architecture rather than here.
+
+```mermaid
+flowchart LR
+    FF["Friends & Family (F&F)"]
+    STAFF["Facility Staff / Facility Admin"]
+    II["Incarcerated Individual (II)"]
+    FEED["External Agency System / Customer Feed"]
+    POLICY["Policy and Configurations Capability / Internal Policy UI"]
+    ELIG["Eligibility Capability"]
+    NOTIFY["Notification Capability"]
+    DEPS["Authorized Dependent Capabilities"]
+    FFUI["Securus Online"]
+    ADMINUI["Facility Admin Portal / Securus One"]
+    IICAPP["II Tablet Contact App"]
+    CRM["Contact Relationship Management"]
+
+    FF -->|"Initiates request after II selection"| FFUI
+    FFUI -->|"Relationship request and document-related process"| CRM
+    STAFF -->|"Manual review and decisions"| ADMINUI
+    ADMINUI -->|"Review / approve / reject actions"| CRM
+    FEED -->|"Agency-provided pairs / approved-pair data"| CRM
+    CRM -->|"Consumes effective product availability and approval mode"| POLICY
+    CRM -->|"Displays current eligibility / suspension outcomes"| ELIG
+    CRM -->|"Publishes triggering outcomes"| NOTIFY
+    CRM -->|"Publishes relationship and authorization outcomes"| DEPS
+    IICAPP -->|"Consumes relationship / authorization view context"| CRM
+    II -->|"Views associated contacts through II-side app context"| IICAPP
+```
+
+This context reflects only documented actors and systems. Original embedded visuals were not available; therefore, no undocumented connectors or protocols are shown (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Document Control; Section 1; Section 15).
+
+# 5. High-Level Architecture
+
+## 5.1 Architecture overview
+
+The documented architecture is a domain-centered capability that orchestrates relationship lifecycle and product authorization while depending on external policy, eligibility, and user experiences. Based on workflow constraints, the target logical technology allocation for this run is:
+
+- **Frontend:** Vue.js
+- **Backend:** Node.js + NestJS
+- **Database:** PostgreSQL
+- **Infrastructure:** NOT SPECIFIED
+
+These are **USER-SPECIFIED TARGET CONSTRAINTS**, not implementation evidence.
+
+## 5.2 Logical architecture
+
+The logical architecture below combines documented domain responsibilities with the workflow-supplied target stack. Components representing Vue.js, NestJS, and PostgreSQL are shown as **PROPOSED logical allocations** for the target design because the source documents do not describe implementation technology.
+
+```mermaid
+flowchart LR
+    subgraph CHAN["Channel / Experience Layer"]
+        FFUI["Securus Online"]
+        ADMINUI["Facility Admin Portal / Securus One"]
+        IICAPP["II Tablet Contact App"]
+        VUE["Vue.js Frontend (USER-SPECIFIED TARGET CONSTRAINT / PROPOSED)"]
+    end
+
+    subgraph APP["Contact Relationship Management Application Layer"]
+        API["Node.js + NestJS Backend (USER-SPECIFIED TARGET CONSTRAINT / PROPOSED)"]
+        REL["Relationship Management"]
+        PPR["Pair-Product Request & Authorization Management"]
+        POL["Policy Resolution"]
+        WF["Approval Workflow Coordination"]
+        UV["Unified View Aggregation"]
+        AUD["Audit History Management"]
+        PUB["Outcome Publication"]
+    end
+
+    subgraph DATA["Persistence Layer"]
+        PG["PostgreSQL (USER-SPECIFIED TARGET CONSTRAINT / PROPOSED)"]
+    end
+
+    POLICY["Policy and Configurations Capability"]
+    ELIG["Eligibility Capability"]
+    FEED["External Agency System / Customer Feed"]
+    NOTIFY["Notification Capability"]
+    DEPS["Authorized Dependent Capabilities"]
+
+    FFUI -->|"Uses CRM experience"| VUE
+    ADMINUI -->|"Uses CRM experience"| VUE
+    IICAPP -->|"Consumes CRM relationship context"| VUE
+    VUE -->|"Application requests"| API
+
+    API -->|"Executes relationship operations"| REL
+    API -->|"Executes product authorization operations"| PPR
+    API -->|"Evaluates effective policy"| POL
+    API -->|"Coordinates automatic/manual flow"| WF
+    API -->|"Builds unified relationship status view"| UV
+    API -->|"Records audit events"| AUD
+    API -->|"Publishes outcomes"| PUB
+
+    FEED -->|"Agency-provided pair data"| API
+    POL -->|"Reads effective policy inputs"| POLICY
+    UV -->|"Reads current eligibility / suspension outcome"| ELIG
+    PUB -->|"Triggering outcomes"| NOTIFY
+    PUB -->|"Relationship / authorization outcomes"| DEPS
+
+    REL -->|"Persists relationship state"| PG
+    PPR -->|"Persists pair-product requests and decisions"| PG
+    AUD -->|"Persists audit history"| PG
+    UV -->|"Reads relationship and authorization state"| PG
+```
+
+## 5.3 Architectural layers
+
+### Experience layer
+Provides F&F, staff, and authorized-user access to CRM capabilities through existing application contexts. The Vue.js frontend is a **PROPOSED** target presentation allocation based on workflow parameters.
+
+### Application layer
+Coordinates relationship lifecycle, product authorization, policy evaluation, workflow branching, unified status assembly, audit, and publication. The Node.js + NestJS backend is a **PROPOSED** target application allocation.
+
+### Persistence layer
+Stores CRM-owned relationship, authorization, and audit state. PostgreSQL is a **PROPOSED** target persistence allocation. It is not assumed to store authoritative external identity, policy, or eligibility records.
+
+## 5.4 Architecture component matrix
+
+| Component | Architectural Layer | Responsibility | Owner | Inputs / Triggers | Outputs / Outcomes | Interactions | Boundary / Dependencies | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| Securus Online | Experience | F&F registration, II search/selection, request initiation context | DOCUMENTED existing context | F&F action | CRM request initiation | CRM | CRM begins after II selection | `Combined...docx`, Sections 5, 7.1, 15 |
+| Facility Admin Portal / Securus One | Experience | Staff review, approve/reject, administration | DOCUMENTED existing/proposed context | Staff decision actions | Decision submission to CRM | CRM | Role/site-scoped access required | `Combined...docx`, Sections 5, 15, 21 |
+| Vue.js Frontend | Experience | PROPOSED CRM presentation layer | NOT SPECIFIED | User actions from documented UIs | Requests to backend | Node.js + NestJS backend | USER-SPECIFIED TARGET CONSTRAINT | Workflow parameters |
+| Relationship Management | Application | Maintain durable relationship, source, creation date, lifecycle, blocks | DOCUMENTED logical component | F&F request, feed, admin actions | Relationship state | Pair-product management, unified view, audit | Must not own identity profiles | `Combined...docx`, Sections 2, 4.1, 12; CR-001; CR-005 |
+| Pair-Product Request & Authorization Management | Application | Maintain per-product requests and statuses | DOCUMENTED logical component | Policy-evaluated request | Incomplete/Pending/Approved/Rejected outcomes | Policy resolution, workflow coordination, unified view, audit | Separate from relationship lifecycle | `Combined...docx`, Sections 6, 8, 9; PA-001 to PA-009 |
+| Policy Resolution | Application | Consume effective site-aware product settings and approval mode | DOCUMENTED logical component | Relationship/product request evaluation | Applicable product set and approval path | Policy capability, workflow coordination | Does not author policy | `Combined...docx`, Sections 8, 16; PO-001 to PO-006 |
+| Approval Workflow Coordination | Application | Branch automatic vs manual approval flow | DOCUMENTED logical component | Product request + policy outcome + evidence presence | Pending/Approved routing | Staff portal, audit | Manual review path depends on staff actions | `Combined...docx`, Sections 8, 10, 21 |
+| Unified View Aggregation | Application | Show relationship + product statuses + external eligibility | DOCUMENTED logical component | Search/view request | Unified operational view | Eligibility capability, persistence | Does not own eligibility decisions | `Combined...docx`, Section 13; CC-003; CC-004 |
+| Audit History Management | Application | Record what happened, when, and who | DOCUMENTED logical component | Relationship/product/lifecycle/decision actions | Audit history | Persistence | Retention rules TBD | `Combined...docx`, Section 13; CC-005; Section 21 |
+| Outcome Publication | Application | Publish relationship and authorization outcomes | DOCUMENTED logical component | State changes | Triggering outcomes for dependents | Notification capability, dependent capabilities | Mechanism NOT SPECIFIED | `Combined...docx`, Section 4.1; CC-006 |
+| Node.js + NestJS Backend | Application | PROPOSED runtime allocation for CRM application responsibilities | NOT SPECIFIED | Frontend requests, feed inputs | Domain processing outcomes | External capabilities and PostgreSQL | USER-SPECIFIED TARGET CONSTRAINT | Workflow parameters |
+| PostgreSQL | Persistence | PROPOSED CRM-owned persistence for relationship/authorization/audit state | NOT SPECIFIED | CRM persistence operations | Stored CRM state | CRM application layer | Not authoritative for identity/policy/eligibility | Workflow parameters |
+
+## 5.5 Architectural patterns, where supported
+
+- **Layered Architecture — RECOMMENDATION / PROPOSED.** Supported as a practical logical grouping under the workflow-supplied frontend/backend/database constraints. The source documents do not explicitly name the pattern.
+- **Centralized Orchestration — DOCUMENTED by behavior.** CRM coordinates policy evaluation, approval branching, and downstream publication (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 8, 13, 15).
+- **Human-in-the-loop — DOCUMENTED.** Manual approval routes completed requests to authorized staff (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, PA-006; Section 10).
+- **API-centric Architecture — PARTIALLY SUPPORTED / PROPOSED.** The meeting states CRM is expected to provide APIs for document upload, but broader API contracts are not specified (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 10).
+
+# 6. Component Design
+
+## 6.1 Component responsibilities
+
+### 6.1.1 Relationship Management
+Owns the durable relationship between one F&F contact and one II within an agency. It records source and creation date and maintains relationship lifecycle and supported block history. It must preserve the relationship independently from product authorization outcomes (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, CR-001, CR-005, RL-001, RL-003, RL-004).
+
+### 6.1.2 Pair-Product Request & Authorization Management
+Owns product-specific requests and outcomes. It must maintain separate request state per applicable product and support differing outcomes across products for the same relationship (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, PA-001, PA-002, PA-003).
+
+### 6.1.3 Policy Resolution
+Resolves effective policy inputs required to determine:
+- whether a product is available at the II’s current site,
+- whether approval is automatic or manual,
+- whether approved-pair-list-only rules apply,
+- whether evidence is required (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, PO-001 to PO-006; Section 16).
+
+### 6.1.4 Approval Workflow Coordination
+Coordinates state transitions from request submission through approval routing. It distinguishes incomplete, pending, approved, and rejected states based on evidence presence, configured approval method, and staff decisioning (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 9, 10, 21).
+
+### 6.1.5 Unified View Aggregation
+Provides the operational read model that combines:
+- relationship information,
+- each product’s authorization status,
+- externally supplied eligibility/suspension outcomes (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 13; CC-003; CC-004).
+
+### 6.1.6 Audit History Management
+Maintains auditable history for relationship creation, product decisions, blocks, and lifecycle changes, including actor and timestamp information where documented (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, CC-005; PA-009; Section 21).
+
+### 6.1.7 Outcome Publication
+Publishes relationship and product authorization outcomes needed by authorized dependent capabilities and triggers notification-capability interactions without owning notification delivery (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 4.2; CC-006).
+
+## 6.2 Component ownership
+
+| Component | Ownership |
+|---|---|
+| Relationship Management | Contact Relationship Management bounded domain |
+| Pair-Product Request & Authorization Management | Contact Relationship Management bounded domain |
+| Policy Resolution | CRM consumes externally owned policy; ownership of configuration remains external |
+| Approval Workflow Coordination | Contact Relationship Management bounded domain |
+| Unified View Aggregation | Contact Relationship Management bounded domain |
+| Audit History Management | Contact Relationship Management bounded domain |
+| Outcome Publication | Contact Relationship Management bounded domain |
+| Identity profiles | Owned elsewhere |
+| Policy configuration authoring | Owned elsewhere |
+| Eligibility decisions | Owned elsewhere |
+| Notification delivery | Owned elsewhere |
+
+## 6.3 Inputs and outputs
+
+| Component | Inputs | Outputs |
+|---|---|---|
+| Relationship Management | F&F request, feed data, admin actions | Durable relationship state, lifecycle, source, block history |
+| Pair-Product Request & Authorization Management | Applicable products, evidence state, policy outcome, staff decisions | Product request state and authorization outcome |
+| Policy Resolution | II current site, relationship/product context | Effective product availability, approval mode, evidence rules |
+| Approval Workflow Coordination | Product request + evidence + policy outcome | Incomplete, Pending, Approved, or routing for staff decision |
+| Unified View Aggregation | Search/view request, CRM data, external eligibility result | Unified relationship status view |
+| Audit History Management | Domain actions and decisions | Audit record/history |
+| Outcome Publication | State changes | Published outcomes to dependent capabilities |
+
+## 6.4 Component interactions
+
+The component interaction diagram below focuses on internal CRM responsibilities and external dependencies.
+
+```mermaid
+flowchart LR
+    REL["Relationship Management"]
+    PPR["Pair-Product Request & Authorization Management"]
+    POL["Policy Resolution"]
+    WF["Approval Workflow Coordination"]
+    UV["Unified View Aggregation"]
+    AUD["Audit History Management"]
+    PUB["Outcome Publication"]
+    POLICY["Policy and Configurations Capability"]
+    ELIG["Eligibility Capability"]
+    ADMINUI["Facility Admin Portal / Securus One"]
+    DEPS["Authorized Dependent Capabilities"]
+    NOTIFY["Notification Capability"]
+
+    REL -->|"Relationship context"| POL
+    POL -->|"Applicable product and approval inputs"| PPR
+    PPR -->|"Request state enters workflow"| WF
+    WF -->|"Manual review actions"| ADMINUI
+    ADMINUI -->|"Approve / reject decision"| WF
+    WF -->|"Final product authorization outcome"| PPR
+    REL -->|"Relationship state"| UV
+    PPR -->|"Product authorization state"| UV
+    ELIG -->|"Eligibility / suspension outcome"| UV
+    POLICY -->|"Effective policy"| POL
+    REL -->|"Audit events"| AUD
+    PPR -->|"Audit events"| AUD
+    WF -->|"Decision audit events"| AUD
+    REL -->|"State changes"| PUB
+    PPR -->|"Authorization changes"| PUB
+    PUB -->|"Outcome publication"| DEPS
+    PUB -->|"Triggering outcomes"| NOTIFY
+```
+
+## 6.5 Architectural boundaries
+
+- CRM references authoritative contact and II records but does not own them (CR-004).
+- CRM consumes policy/configuration but does not administer it (PO-002, PO-005).
+- CRM displays eligibility outcomes but does not decide them (CC-004).
+- CRM may support document upload APIs according to the walkthrough, but document verification ownership remains unresolved and manual review remains staff-driven (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 10; Walkthrough 12:53–14:41).
+- CRM must not automatically merge ambiguous duplicates (AP-004).
+
+# 7. End-to-End Architecture Workflows
+
+## 7.1 Workflow 1 — F&F-initiated relationship and product authorization
+
+This is the primary documented initial-release path (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 18; Walkthrough 37:01–42:56).
+
+```mermaid
+flowchart TD
+    A1["F&F uses Securus Online and selects II"] 
+    A2["CRM receives relationship request context"]
+    A3["Locate or create durable relationship"]
+    A4["Identify II current site"]
+    A5["Resolve effective product availability and approval policy"]
+    A6["Create applicable Pair-Product Request(s) only for available products"]
+    A7{"Required evidence present?"}
+    A8["Set request to Incomplete"]
+    A9{"Approval mode Automatic?"}
+    A10["Set request to Approved"]
+    A11["Set completed request to Pending"]
+    A12["Route to authorized facility staff"]
+    A13["Staff reviews evidence and decides"]
+    A14["Record Approved or Rejected outcome"]
+    A15["Update unified view and audit history"]
+    A16["Publish outcomes to dependent capabilities"]
+
+    A1 -->|"Initiates request"| A2
+    A2 -->|"Relationship processing"| A3
+    A3 -->|"Policy precondition"| A4
+    A4 -->|"Site-aware evaluation"| A5
+    A5 -->|"Applicable products"| A6
+    A6 -->|"Check evidence condition"| A7
+    A7 -->|"No"| A8
+    A7 -->|"Yes"| A9
+    A9 -->|"Yes"| A10
+    A9 -->|"No"| A11
+    A11 -->|"Manual route"| A12
+    A12 -->|"Staff action"| A13
+    A13 -->|"Decision recorded"| A14
+    A8 -->|"State recorded"| A15
+    A10 -->|"State recorded"| A15
+    A14 -->|"State recorded"| A15
+    A15 -->|"Outcome distribution"| A16
+```
+
+### 7.1.1 Architectural narrative
+
+- **Trigger:** F&F initiates a request after II selection in Securus Online.
+- **Initiator:** F&F through Securus Online.
+- **Receiving component:** CRM receives request context after II selection.
+- **Validation location:** Site-aware policy evaluation and evidence presence checks occur within CRM policy resolution / workflow coordination responsibilities.
+- **Business processing location:** Relationship creation/lookup and product authorization state management occur within CRM.
+- **Persistence:** Relationship, product authorization, and audit state are persisted by CRM-owned persistence responsibilities. PostgreSQL is a **PROPOSED** target allocation.
+- **External systems involved:** Policy/configuration capability; facility admin portal for manual approval.
+- **Communication mechanism:** NOT SPECIFIED.
+- **Interaction type:** Synchronous/asynchronous details are NOT SPECIFIED.
+- **Expected outcome:** Incomplete, Pending, or Approved initially; later Approved or Rejected after staff decision where manual review applies.
+- **Documented exceptions:** Missing required evidence leads to Incomplete; unavailable products must not have requests created; reject transitions and resubmission policy remain partly unresolved (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 7.1, 8, 9, 10, 21, 23).
+
+## 7.2 Workflow 2 — Manual approval decisioning
+
+This workflow is explicitly documented and introduces the human review boundary.
+
+```mermaid
+sequenceDiagram
+    participant STAFF as Facility Staff / Facility Admin
+    participant ADMIN as Facility Admin Portal / Securus One
+    participant CRM as Contact Relationship Management
+    participant AUD as Audit History
+
+    STAFF ->> ADMIN: Review pending or incomplete request
+    ADMIN ->> CRM: Request relationship and evidence context
+    CRM ->> ADMIN: Return request, status, and available evidence context
+    STAFF ->> ADMIN: Submit approve or reject decision
+    ADMIN ->> CRM: Record decision
+    CRM ->> AUD: Record what happened, when, and who
+    CRM ->> ADMIN: Return updated authorization outcome
+```
+
+### 7.2.1 Architectural narrative
+
+- **Trigger:** A completed manual request reaches Pending, or an Incomplete request is reviewed where source statements say staff may act on it.
+- **Initiator:** Authorized facility staff.
+- **Receiving component:** Facility Admin Portal invokes CRM decisioning behavior.
+- **Validation location:** Role/site-scoped access must be enforced before staff actions (CC-001).
+- **Business processing location:** CRM records approval or rejection outcome.
+- **Persistence:** Audit and authorization state are updated by CRM.
+- **External systems involved:** None explicitly required beyond the portal itself; external lists may be consulted manually outside the system.
+- **Communication mechanism:** NOT SPECIFIED.
+- **Interaction type:** Temporal sequence is documented; protocol is NOT SPECIFIED.
+- **Expected outcome:** Product-specific Approved or Rejected result, with audit metadata.
+- **Documented exceptions:** Q&A states staff may reject previously Approved requests, but the draft does not define this transition fully; this remains a conflict requiring confirmation (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 21; Section 23).
+
+## 7.3 Workflow 3 — Agency feed-driven relationship/product path
+
+The feed path is documented but materially unresolved in behavior, especially around approval bypass and matching.
+
+```mermaid
+flowchart TD
+    F1["External agency system provides feed"]
+    F2["CRM ingests agency-provided pair data"]
+    F3["Normalize to same relationship and Pair-Product model"]
+    F4["Retain source as agency-provided pair"]
+    F5["Check matching / duplicate rules"]
+    F6{"Match unambiguous?"}
+    F7["Do not automatically merge ambiguous duplicate"]
+    F8["Create or link durable relationship"]
+    F9{"Approval bypass behavior confirmed?"}
+    F10["Specified channel(s) treated as Approved per Q&A"]
+    F11["Open decision: feed may only permit product request"]
+    F12["Update unified view and audit history"]
+
+    F1 -->|"Feed input"| F2
+    F2 -->|"Common domain model"| F3
+    F3 -->|"Source retained"| F4
+    F4 -->|"Duplicate handling"| F5
+    F5 -->|"Decision on certainty"| F6
+    F6 -->|"No"| F7
+    F6 -->|"Yes"| F8
+    F8 -->|"Approval behavior unresolved"| F9
+    F9 -->|"Q&A direction"| F10
+    F9 -->|"Draft D-06 open decision"| F11
+    F10 -->|"State recorded"| F12
+    F11 -->|"Requires confirmation"| F12
+```
+
+### 7.3.1 Architectural narrative
+
+- **Trigger:** Agency/customer feed is provided.
+- **Initiator:** External agency system / customer feed provider.
+- **Receiving component:** CRM feed-handling entry path.
+- **Validation location:** Matching and duplicate control are required, but detailed schema, identifiers, validation rules, and ingest mechanics are NOT SPECIFIED.
+- **Business processing location:** CRM normalizes agency-provided pairs to the same relationship and Pair-Product model and retains source.
+- **Persistence:** Relationship/source/authorization/audit state may be persisted in CRM-owned storage.
+- **External systems involved:** Agency feed provider.
+- **Communication mechanism:** Feed format may be Excel or CSV; ingestion mechanism is NOT SPECIFIED.
+- **Interaction type:** NOT SPECIFIED.
+- **Expected outcome:** Agency-provided pair becomes part of CRM domain model.
+- **Documented exceptions/conflicts:** D-06 remains open on whether feed bypasses approval or only permits a product request; ambiguous duplicates must not be auto-merged (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 7.2, 14, 20, 21, 23).
+
+## 7.4 Workflow 4 — Unified view retrieval
+
+```mermaid
+flowchart LR
+    U1["Authorized user searches by F&F or II"]
+    U2["CRM verifies permitted agency scope and role"]
+    U3["CRM reads relationship and product authorization state"]
+    U4["CRM retrieves current eligibility / suspension outcome"]
+    U5["CRM assembles unified view"]
+    U6["Authorized user sees relationship, product statuses, and eligibility"]
+
+    U1 -->|"Search request"| U2
+    U2 -->|"Authorized request"| U3
+    U3 -->|"Augment with external outcome"| U4
+    U4 -->|"Assemble result"| U5
+    U5 -->|"Unified display"| U6
+```
+
+### 7.4.1 Architectural narrative
+
+- **Trigger:** Authorized user performs a search.
+- **Initiator:** Facility/admin/authorized user.
+- **Receiving component:** CRM search/view capability.
+- **Validation location:** Role and permitted agency scope.
+- **Business processing location:** CRM assembles the unified view from CRM-owned state and externally supplied eligibility outcomes.
+- **Persistence:** CRM-owned relationship/authorization history plus external eligibility read.
+- **External systems involved:** Eligibility capability.
+- **Communication mechanism:** NOT SPECIFIED.
+- **Expected outcome:** Unified relationship view with product status and eligibility/suspension visibility (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 13; CC-001 to CC-004).
+
+# 8. Integration Architecture
+
+## 8.1 Integration overview
+
+The integration architecture is dependency-driven rather than interface-defined. CRM sits between user experiences, external policy and eligibility authorities, agency feed sources, and downstream consuming capabilities. The sources document the purpose of these interactions, but not endpoints, protocols, authentication, or payload contracts.
+
+## 8.2 Integration matrix
+
+| Source System | Target System | Direction | Purpose | Trigger | Data Exchanged | Mechanism | Status |
+|---|---|---|---|---|---|---|---|
+| Securus Online | Contact Relationship Management | Inbound to CRM | Initiate F&F relationship request after II selection | F&F request initiation | Relationship request context, document-related process context | NOT SPECIFIED | DOCUMENTED |
+| Contact Relationship Management | Policy and Configurations Capability / internal policy UI | Outbound from CRM / dependency read | Resolve effective product availability, approval mode, approved-list-only rules, evidence requirements | Request evaluation | Effective policy/configuration inputs | NOT SPECIFIED | DOCUMENTED |
+| Contact Relationship Management | Facility Admin Portal / Securus One | Bi-directional interaction | Support manual review and staff decisioning | Manual review workflow | Request status, evidence context, approval/rejection actions | NOT SPECIFIED | DOCUMENTED |
+| External agency system / customer feed | Contact Relationship Management | Inbound to CRM | Provide agency-approved pair data | Feed delivery | Pair data, potential channel authorization information | Excel or CSV format mentioned; ingestion mechanism NOT SPECIFIED | DOCUMENTED / OPEN DECISION |
+| Contact Relationship Management | Authorized dependent capabilities | Outbound from CRM | Publish relationship and Pair-Product Authorization outcomes | State change | Relationship / authorization outcome | NOT SPECIFIED | DOCUMENTED |
+| Contact Relationship Management | Eligibility capability | Dependency read into CRM view | Show current eligibility/suspension outcomes | Unified view request | Eligibility / suspension outcome | NOT SPECIFIED | DOCUMENTED |
+| Contact Relationship Management | Notification capability | Outbound from CRM | Trigger notifications | Outcome publication | Triggering outcomes | NOT SPECIFIED | DOCUMENTED |
+| Other application experience | Contact Relationship Management | Inbound to CRM | Document upload support | Document upload action | Uploaded document-related request context | API existence discussed; contract NOT SPECIFIED | DOCUMENTED / PROPOSED |
+| Future external identity verification service | Contact Relationship Management / surrounding process | TBD | Possible future identity verification | Future | NOT SPECIFIED | NOT SPECIFIED | FUTURE / NOT IN PLACE |
+
+## 8.3 Integration diagram
+
+```mermaid
+flowchart LR
+    FFUI["Securus Online"]
+    ADMINUI["Facility Admin Portal / Securus One"]
+    FEED["External Agency System / Customer Feed"]
+    POLICY["Policy and Configurations Capability"]
+    ELIG["Eligibility Capability"]
+    NOTIFY["Notification Capability"]
+    DEPS["Authorized Dependent Capabilities"]
+    CRM["Contact Relationship Management"]
+
+    FFUI -->|"F&F request initiation"| CRM
+    ADMINUI -->|"Manual review and decision actions"| CRM
+    FEED -->|"Agency-provided pair data"| CRM
+    CRM -->|"Effective policy dependency"| POLICY
+    CRM -->|"Eligibility/suspension dependency for unified view"| ELIG
+    CRM -->|"Triggering outcomes"| NOTIFY
+    CRM -->|"Relationship and authorization outcomes"| DEPS
+```
+
+## 8.4 Integration mechanisms
+
+No API contracts, protocols, event models, authentication mechanisms, or integration runtime patterns are specified in the accessible sources. Therefore:
+- **Integration Mechanism: NOT SPECIFIED**
+- No REST, messaging, file-transfer, or event-driven implementation can be asserted, except that agency feed format may be Excel or CSV (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 7.2, 15, 24).
+
+## 8.5 External system dependencies
+
+- Policy and Configurations Capability must provide effective settings.
+- Eligibility capability must provide current eligibility/suspension outcomes.
+- Securus Online provides the F&F initiation context.
+- Facility Admin Portal provides staff review/decision entry.
+- Agency feed source provides feed data where that path is used.
+- Notification and dependent consuming capabilities depend on outcome publication (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 4.2, 8, 13, 15).
+
+# 9. Data Architecture
+
+## 9.1 Data ownership
+
+### CRM-owned data
+- Durable relationship record
+- Relationship source
+- Relationship creation date
+- Relationship lifecycle state
+- Relationship-wide block history
+- Pair-Product Request state
+- Pair-Product Authorization outcome
+- Decision date / decision maker / reason when supplied
+- Audit history (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, CR-005; PA-003; PA-009; RL-001; CC-005)
+
+### Externally owned data
+- F&F identity profile and registration authority
+- II authoritative profile
+- Policy/configuration settings
+- Eligibility/suspension decisions
+- Notification delivery execution (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Sections 4.2, 4.3)
+
+## 9.2 Major data domains
+
+- Relationship domain
+- Product authorization domain
+- Policy/configuration reference domain
+- Eligibility reference domain
+- Audit/history domain
+- Feed-source provenance domain
+
+## 9.3 Data movement
+
+The architecture requires data to move through CRM as follows:
+1. Request context enters from user-facing or feed source paths.
+2. CRM creates or locates the durable relationship.
+3. CRM resolves policy inputs externally.
+4. CRM creates and updates product-specific authorization state.
+5. CRM records audit history for lifecycle and decision events.
+6. CRM assembles a unified view by combining internal state with external eligibility outcomes.
+7. CRM publishes outcomes to dependents.
+
+## 9.4 Persistence responsibilities
+
+The source documents specify that CRM owns relationship, authorization, lifecycle/block, and audit history. The workflow parameter supplies PostgreSQL as the target database for this run. Accordingly:
+- **PostgreSQL is a USER-SPECIFIED TARGET CONSTRAINT / PROPOSED persistence allocation**
+- It must not be assumed to become the source of truth for identity, policy, or eligibility records.
+
+## 9.5 Data flow diagram
+
+```mermaid
+flowchart LR
+    FFUI["Securus Online"]
+    FEED["External Agency System / Customer Feed"]
+    POLICY["Policy and Configurations Capability"]
+    ELIG["Eligibility Capability"]
+    CRMREL["Relationship Management"]
+    CRMPA["Pair-Product Authorization Management"]
+    CRMAUD["Audit History Management"]
+    CRMVIEW["Unified View Aggregation"]
+    PG["PostgreSQL (USER-SPECIFIED TARGET CONSTRAINT / PROPOSED)"]
+    USER["Authorized User / Staff / F&F Context"]
+    DEPS["Authorized Dependent Capabilities"]
+
+    FFUI -->|"Request context"| CRMREL
+    FEED -->|"Agency pair data"| CRMREL
+    CRMREL -->|"Relationship state"| PG
+    POLICY -->|"Effective policy inputs"| CRMPA
+    CRMREL -->|"Relationship context"| CRMPA
+    CRMPA -->|"Authorization state"| PG
+    CRMREL -->|"Lifecycle / source events"| CRMAUD
+    CRMPA -->|"Decision / status events"| CRMAUD
+    CRMAUD -->|"Audit history"| PG
+    PG -->|"Relationship and authorization data"| CRMVIEW
+    ELIG -->|"Eligibility / suspension outcomes"| CRMVIEW
+    CRMVIEW -->|"Unified status view"| USER
+    CRMPA -->|"Outcome changes"| DEPS
+```
+
+## 9.6 Data consistency and lifecycle
+
+- Relationship lifecycle is separate from product authorization lifecycle (RL-001).
+- Product authorization outcomes must not delete or end the relationship (PA-008).
+- Existing relationship/history remains through site move and future product enablement scenarios (D-05; FP-002).
+- Retention rules remain **OPEN / TBD** (RL-006; CC-007; D-09).
+
+# 10. Security Architecture
+
+## 10.1 Security boundaries
+
+The only explicitly documented security/access controls are:
+- role-based restriction of search, view, decision, block, unblock, and administration actions,
+- permitted agency scope restriction,
+- site/facility scoped visibility for staff (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, CC-001; Section 21).
+
+## 10.2 Authentication and authorization
+
+- **Authentication:** NOT SPECIFIED in source documents.
+- **Authorization:** DOCUMENTED at role and agency scope level (CC-001).
+- **Identity boundary:** CRM does not own F&F registration/credentials or authoritative identity profile (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 4.2).
+
+## 10.3 Data protection
+
+- Encryption: NOT SPECIFIED
+- Secrets management: NOT SPECIFIED
+- Sensitive data handling: PARTIALLY IMPLIED through identity/evidence context, but controls are NOT SPECIFIED
+- Privacy controls beyond role/agency scope: TBD under enterprise standards (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, CC-008; D-10)
+
+## 10.4 Audit and compliance considerations
+
+Auditability is explicitly required:
+- what happened,
+- when,
+- who performed it (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, CC-005; Section 21).
+
+The design must support audit history for:
+- relationship creation,
+- product decisions,
+- blocks,
+- lifecycle changes.
+
+## 10.5 Compliance considerations
+
+No compliance certification or control set can be claimed. The sources only state that:
+- security, privacy, and compliance controls beyond role and agency scope must be defined by applicable enterprise standards,
+- retention rules require approval,
+- attorney handling requires Product/Legal/Compliance decisions (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, CC-008; D-08; D-09; D-10).
+
+# 11. Non-Functional Architecture
+
+## 11.1 NFR table
+
+| NFR Category | Documented Requirement | Architectural Implication | Status |
+|---|---|---|---|
+| Auditability | Every action should be saved with what happened, when, and who performed it | Architecture requires audit history management across relationship, product, lifecycle, and decision changes | ADDRESSED |
+| Access restriction | Staff can see only pairs associated with accessible sites/facilities; actions restricted by role and agency scope | Access control boundary must be enforced on search, view, decision, block, unblock, and administration functions | ADDRESSED |
+| Maintainability / configurability | Approval behavior, evidence requirements, and site overrides are policy/configuration-driven | Architecture must externalize policy authority and consume effective settings rather than hard-code approval behavior | ADDRESSED |
+| Interoperability | System shall publish relationship and Pair-Product Authorization outcomes required by authorized dependent capabilities | Architecture requires outcome publication boundary and dependency management | ADDRESSED |
+| Observability / history | Maintain audit history for relationship creation, product decisions, blocks, and lifecycle changes | Architecture requires durable audit capture and history retrieval support | ADDRESSED |
+| Performance | NOT SPECIFIED | No quantitative architectural target can be derived | NOT SPECIFIED |
+| Scalability | NOT SPECIFIED | No scale pattern or capacity design can be asserted | NOT SPECIFIED |
+| Availability | NOT SPECIFIED | No HA or availability architecture can be claimed | NOT SPECIFIED |
+| Reliability / recovery | NOT SPECIFIED | Failure recovery architecture remains open | NOT SPECIFIED |
+| Security | Defined only at role and agency scope; broader controls TBD | Security architecture is only partially defined and needs enterprise-standard decisions | PARTIALLY ADDRESSED |
+
+## 11.2 Architectural implication narrative
+
+The non-functional architecture is strongest in the areas of auditability, access restriction, configurability, and interoperability because those are explicitly documented. The architecture therefore emphasizes:
+- a dedicated audit responsibility,
+- explicit access-control boundaries,
+- externalized policy consumption,
+- outcome publication to dependent capabilities.
+
+Quantitative NFRs such as performance, availability, and recovery are absent from the sources, so no performance envelopes, deployment patterns, or reliability guarantees are asserted.
+
+# 12. Failure Handling and Resilience
+
+## 12.1 Failure scenarios
+
+| Failure Scenario | Detection | Handling | Outcome |
+|---|---|---|---|
+| Required evidence missing for F&F request | Evidence presence check during request evaluation | Request becomes Incomplete | Editable incomplete request recorded |
+| Product unavailable at current site | Policy/site evaluation | Do not create or submit Pair-Product Request for unavailable product | Product request suppressed |
+| Ambiguous duplicate match | Matching ambiguity / insufficient identifiers | Do not automatically merge | Open/manual resolution dependency remains |
+| Manual approval required | Policy resolution identifies manual path | Set request to Pending and route to staff | Await staff decision |
+| Staff rejection | Staff decision through admin UI | Record Rejected outcome and audit history | Product authorization rejected |
+| Feed approval behavior conflict | Source conflict between Q&A and D-06 | Preserve conflict and require confirmation | Open decision impacts final feed path |
+| Previously Approved request later rejected by staff | Q&A states this can occur | Handling beyond outcome recording is NOT SPECIFIED | OPEN DECISION / CONFLICT |
+| Pair disappears from agency-provided list | Documented open question D-07 | Handling NOT SPECIFIED | OPEN DECISION |
+
+## 12.2 Error handling
+
+Documented error/failure behavior is limited. The architecture can support the following documented behaviors:
+- incomplete state when evidence is missing,
+- pending state when manual approval is required,
+- rejected state by staff decision,
+- no automatic merge on ambiguous duplicates.
+
+Retry policies, timeout behavior, circuit breakers, transactional rollback, and downstream failure handling are **NOT SPECIFIED**.
+
+## 12.3 Recovery considerations
+
+- Resubmission after rejection depends on rejection reason and remains open (D-03).
+- Photo-related resubmission was discussed in the walkthrough as potentially reusing the same request, but not finalized (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Walkthrough 19:28–24:36).
+- No documented recovery or replay mechanism exists for feed ingestion, external dependency failures, or publication failures.
+
+## 12.4 Monitoring and observability
+
+- Audit history is documented.
+- Monitoring, logging, alerting, and operational observability controls are **NOT SPECIFIED**.
+- Failure visibility beyond audit trail is an **OPEN DECISION**.
+
+# 13. Deployment and Runtime Architecture
+
+## 13.1 Runtime overview
+
+The workflow parameters specify:
+- frontend: Vue.js
+- backend: Node.js + NestJS
+- database: PostgreSQL
+- infra: None
+
+These are user-specified target constraints for this run and do not establish deployment topology.
+
+## 13.2 Deployment context
+
+**Deployment Architecture: NOT SPECIFIED IN SOURCE DOCUMENTS.**
+
+No hosting model, cloud platform, containerization approach, runtime environment separation, network topology, or external connectivity design is provided in the accessible sources.
+
+## 13.3 Infrastructure
+
+**Infrastructure: NOT SPECIFIED.**
+
+The workflow parameter `infra=None` is interpreted as infrastructure not specified or selected, not as absence of infrastructure requirement.
+
+## 13.4 Environment considerations
+
+- Environment separation: NOT SPECIFIED
+- Runtime scaling model: NOT SPECIFIED
+- Network boundaries: NOT SPECIFIED
+- Operational dependencies: external policy, eligibility, feed, and dependent capabilities are documented, but runtime connectivity design is NOT SPECIFIED
+
+## 13.5 External dependencies
+
+Runtime operation depends on:
+- Securus Online
+- Facility Admin Portal / Securus One
+- Policy and Configurations capability
+- Eligibility capability
+- External agency feed path where applicable
+- Notification capability
+- Authorized dependent capabilities
+
+## 13.6 Deployment diagram
+
+A deployment diagram is not included because deployment and infrastructure evidence is insufficient, and infrastructure is explicitly not specified.
+
+# 14. Architecture Decisions
+
+## 14.1 Decision table
+
+| Decision ID | Decision | Supporting Evidence | Documented Rationale | Status |
+|---|---|---|---|---|
+| AD-01 | Separate durable relationship from product-specific authorization state | Section 2; Sections 6, 12; PA-002; PA-008; RL-001 | Preserve durable pair independently from product outcomes | Documented decision |
+| AD-02 | Maintain separate Pair-Product Request for each applicable product | PA-001; PA-002 | Support differing outcomes by product | Documented decision |
+| AD-03 | Resolve product request behavior using II current site and effective policy | PO-001 to PO-006; Section 8 | Site-aware availability and approval behavior | Documented decision |
+| AD-04 | Route completed manual requests to authorized facility staff | PA-006; Sections 8, 10 | Human review required under manual approval mode | Documented decision |
+| AD-05 | Provide unified view of relationship, product status, and external eligibility outcome | CC-003; CC-004; Section 13 | Operational visibility without taking external ownership | Documented decision |
+| AD-06 | Preserve relationship and authorization history across II site move | D-05; Section 11 | Relationship durability across policy context change | Documented decision |
+| AD-07 | Do not automatically merge ambiguous duplicates | AP-004; Section 14 | Prevent unsupported merge when identifiers are insufficient | Documented decision |
+| AD-08 | Use Vue.js for frontend logical responsibility allocation | Workflow parameter | Rationale Not Specified | USER-SPECIFIED TARGET CONSTRAINT |
+| AD-09 | Use Node.js + NestJS for backend logical responsibility allocation | Workflow parameter | Rationale Not Specified | USER-SPECIFIED TARGET CONSTRAINT |
+| AD-10 | Use PostgreSQL for persistence logical responsibility allocation | Workflow parameter | Rationale Not Specified | USER-SPECIFIED TARGET CONSTRAINT |
+| AD-11 | Infrastructure selection/hosting remains unspecified | Workflow parameter `infra=None`; Section 24 | Rationale Not Specified | Open decision |
+| AD-12 | Treat feed approval bypass behavior as unresolved despite Q&A direction | D-06; Sections 21, 23 | Source conflict not fully resolved | Open decision |
+| AD-13 | Layered frontend/backend/persistence logical grouping | Workflow parameters + documented capability separation | Support coherent target HLD under supplied stack without implying microservices | Recommendation |
+| AD-14 | Keep external eligibility, identity, policy, and notification delivery outside CRM ownership | Sections 4.2, 4.3 | Preserve authoritative ownership boundaries | Documented decision |
+
+## 14.2 Documented decisions
+
+The strongest documented decisions are the separation of relationship from authorization, site-aware policy dependency, manual review routing, auditability, and external ownership boundaries.
+
+## 14.3 Proposed decisions
+
+- Logical allocation to Vue.js / Node.js + NestJS / PostgreSQL is proposed solely because these are mandatory workflow constraints for this run.
+- This HLD does **not** claim those technologies are already implemented.
+
+## 14.4 Recommendations
+
+- Use a layered logical structure to keep experience, domain processing, and persistence concerns distinct.
+- Keep policy, eligibility, and notification integrations abstract until explicit interface specifications are approved.
+- Preserve feed handling as a bounded ingestion responsibility without finalizing reconciliation mechanics until D-06 and identifier decisions are resolved.
+
+## 14.5 Open decisions
+
+Open decisions with architectural impact include lifecycle states, initial release sources, resubmission rules, feed approval semantics, disappearance from feed behavior, attorney handling, retention, compliance controls, and notification ownership (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, D-01 to D-14).
+
+# 15. Risks, Assumptions and Dependencies
+
+| Category | Description | Architectural Impact | Required Action |
+|---|---|---|---|
+| Risk | Agency feed approval behavior conflicts between Q&A and open D-06 | Feed ingestion, state model, workflow, and dependent publication may change | Confirm final feed authorization semantics |
+| Risk | Incomplete handling is inconsistent across sources | Workflow design and staff review behavior may be incorrect if assumptions are made | Confirm canonical Incomplete-state rules |
+| Risk | Staff rejection of previously Approved request is documented only in Q&A/conflict section | State transition model, audit/history, and downstream impacts remain unclear | Confirm whether Approved-to-Rejected transition is valid |
+| Risk | Unique identifier and duplicate matching remain unresolved | Duplicate prevention and feed/linking architecture cannot be finalized | Approve matching identifier strategy |
+| Risk | Retention rules are TBD | Persistence, lifecycle closure, and audit retention architecture remain incomplete | Confirm retention policy |
+| Risk | Security/privacy/compliance controls beyond access scope are undefined | Security architecture remains partial | Obtain enterprise control requirements |
+| Assumption | Consolidated text-only source is the only accessible authoritative evidence set for this HLD | Original visuals, Jira, OKF, and separate artifacts could change architecture details | Validate against original artifacts if later supplied |
+| Assumption | Workflow stack parameters represent target constraints for this run only | Technology allocation is shown logically, not as existing implementation | Confirm if stack is approved target state |
+| Assumption | PostgreSQL is used only for CRM-owned persistence responsibilities | Prevents accidental assumption that external authoritative data is stored in CRM DB | Confirm persistence boundaries during LLD |
+| Architecture Gap | No deployment/hosting information is supplied | Deployment architecture cannot be designed | Provide runtime and environment decisions |
+| Architecture Gap | No interface contracts or integration mechanisms are supplied | Integration design remains high-level only | Provide interface specifications |
+| Architecture Gap | No embedded diagrams/screenshots were accessible | Original visual flow validation could not be completed | Supply original diagram-bearing documents if validation is required |
+| Dependency | Policy and Configurations capability | CRM cannot correctly evaluate product availability or approval mode without it | Confirm policy source and effective-setting contract |
+| Dependency | Eligibility capability | Unified view depends on external eligibility/suspension outcomes | Confirm data access mechanism |
+| Dependency | Facility Admin Portal / Securus One | Manual review path requires staff interaction channel | Confirm ownership and interface boundary |
+| Dependency | Securus Online | Primary F&F entry path depends on upstream user experience | Confirm handoff boundary after II selection |
+| Dependency | Notification capability | CRM publishes outcomes but does not deliver notices | Confirm ownership of notification subdomain (D-14) |
+| Dependency | Agency feed source | Feed path depends on customer-provided data and unresolved schema rules | Confirm feed contract and operational model |
+
+# 16. Requirement-to-Architecture Traceability
+
+| Requirement / Capability | Architectural Component | Architectural Responsibility | Workflow / Diagram | Coverage Status |
+|---|---|---|---|---|
+| CR-001 Durable relationship | Relationship Management | Maintain one durable relationship between one F&F and one II within agency | Logical Architecture; Workflow 1 | ADDRESSED |
+| CR-004 Reference authoritative profiles without owning them | Relationship Management; Architecture Boundaries | Preserve identity ownership boundary | System Context; Component Design | ADDRESSED |
+| CR-005 Record relationship source and creation date | Relationship Management | Persist provenance and creation metadata | Workflow 1; Data Flow | ADDRESSED |
+| PA-001 Separate Pair-Product Request per product | Pair-Product Request & Authorization Management | Maintain independent per-product request state | Logical Architecture; Workflow 1 | ADDRESSED |
+| PA-002 Different authorization outcomes per product | Pair-Product Request & Authorization Management | Support product-specific statuses | Workflow 1; Unified View | ADDRESSED |
+| PA-003 Incomplete/Pending/Approved/Rejected statuses | Approval Workflow Coordination | Manage documented authorization states | Workflow 1; Workflow 2 | ADDRESSED |
+| PA-006 Manual requests routed to staff | Approval Workflow Coordination; Facility Admin Portal | Set Pending and support staff review | Workflow 1; Workflow 2 | ADDRESSED |
+| PA-007 Decide all products or individually | Approval Workflow Coordination | Support staff decision granularity | Workflow 2 | ADDRESSED |
+| PA-008 Product outcome must not delete/end relationship | Relationship Management; Pair-Product Management | Preserve separation of concerns | Component Design; Data Architecture | ADDRESSED |
+| PO-001 Identify II current site before evaluation | Policy Resolution | Support site-aware policy evaluation | Workflow 1 | ADDRESSED |
+| PO-004 Do not create requests for unavailable product | Policy Resolution; Pair-Product Management | Gate product request creation | Workflow 1 | ADDRESSED |
+| PO-006 Approved-list-only rule | Policy Resolution | Restrict progression to authorized source list pairs | Workflow 3 | PARTIALLY ADDRESSED |
+| RL-001 Separate relationship lifecycle from authorization | Relationship Management | Maintain independent lifecycle model | Data Architecture; Decisions | ADDRESSED |
+| RL-003 Preserve relationship/history under block | Relationship Management | Maintain block without deletion | Component Design | ADDRESSED |
+| CC-001 Role and agency scope restrictions | Security Architecture; Unified View; Workflow Coordination | Enforce access boundary | Workflow 2; Workflow 4 | ADDRESSED |
+| CC-003 Unified relationship and status view | Unified View Aggregation | Aggregate relationship and product status | Workflow 4 | ADDRESSED |
+| CC-004 Show external eligibility/suspension outcomes | Unified View Aggregation | Present external outcomes without owning them | Workflow 4; Data Flow | ADDRESSED |
+| CC-005 Audit history | Audit History Management | Record actions, decisions, blocks, lifecycle events | Component Design; Workflow 2 | ADDRESSED |
+| CC-006 Publish outcomes to dependents | Outcome Publication | Publish relationship/authorization outcomes | Integration Diagram; Data Flow | ADDRESSED |
+| AP-002 Same model for agency-provided pairs | Relationship Management; Pair-Product Management | Normalize feed to same domain model | Workflow 3 | ADDRESSED |
+| AP-004 No auto-merge on ambiguous duplicates | Feed handling / Relationship Management | Prevent unsupported duplicate merge | Workflow 3 | ADDRESSED |
+| FP-002 Evaluate existing relationship for newly enabled product | Pair-Product Management; Policy Resolution | Reuse durable relationship for new products | Decision AD-06; Data Architecture | PARTIALLY ADDRESSED |
+| D-06 Feed bypasses approval or only permits request | Feed handling; Workflow Coordination | Final workflow depends on unresolved rule | Workflow 3 | PARTIALLY ADDRESSED |
+| D-09 Retention rules | Audit History; Persistence | Retention architecture cannot be finalized | Risks and Dependencies | PARTIALLY ADDRESSED |
+
+# 17. Open Questions and Approval Dependencies
+
+## 17.1 Unresolved architecture questions
+
+1. What is the canonical lifecycle state model for the durable relationship: Active/Ended, Active/Inactive, or another set? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, D-01)
+2. Which relationship sources are in initial release: F&F, feed, II, admin, or a subset? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, D-02)
+3. What are the approved rejection reasons and resubmission rules? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, D-03)
+4. Does an agency-provided approved pair bypass approval or only allow a product request? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, D-06)
+5. What happens when a pair disappears from an agency-provided list? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, D-07)
+6. Is staff rejection of a previously Approved request a valid supported transition? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 21; Section 23)
+7. What is the authoritative matching identifier strategy for duplicate prevention and feed linking? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Section 14; Section 21)
+8. What are the approved retention rules for relationship, authorization, block, and audit history? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, D-09)
+9. What enterprise security/privacy/compliance controls apply beyond role and agency scope? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, D-10; CC-008)
+10. What is the notification subdomain and ownership boundary? (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, D-14)
+11. What is the deployment/runtime environment for the supplied Vue.js / NestJS / PostgreSQL target stack? NOT SPECIFIED.
+12. What are the explicit integration mechanisms for policy, eligibility, feed ingestion, document upload, and outcome publication? NOT SPECIFIED.
+
+## 17.2 Stakeholder decisions required
+
+- Product: initial sources, feed approval semantics, resubmission policy, disappearance-from-feed behavior
+- Legal / Compliance / Security: lifecycle states, retention, attorney handling, security/privacy controls
+- Architecture / Product / Operations: duplicate matching strategy, notification ownership, runtime/deployment decisions
+- Policy owners: effective policy contract and override precedence validation
+
+## 17.3 Required confirmations
+
+- Confirm that the workflow-supplied stack is the approved target technology direction.
+- Confirm whether CRM-owned persistence should include all CRM audit and status history under PostgreSQL.
+- Confirm the relationship between existing UIs and any new Vue.js presentation layer.
+- Confirm whether manual review may operate on Incomplete requests and/or Approved requests as described in Q&A, or whether those are non-final clarifications.
+
+# 18. References
+
+1. `Combined Contact_Relationship_Management_Combined_Source_Document.docx`
+   - Document Control
+   - Sections 1–25
+   - Requirements IDs CR-001 to FP-004
+   - Open decisions D-01 to D-14
+   - Walkthrough timestamps including 00:01–03:47, 12:53–14:41, 28:24–31:31, 37:01–42:56
+2. Workflow technology input parameters
+   - frontend: `Vue.js`
+   - backend: `Node.js + NestJS`
+   - database: `PostgreSQL`
+   - infra: `None`
+3. `workflow/executions/4cf214e6-c486-4b41-8a15-5ff730865df9/all-files.zip`
+   - Used as container evidence confirming the consolidated DOCX was present
+4. Jira ticket
+   - **NOT ACCESSED / NOT SUPPLIED**
+5. OKF file (repository mapping)
+   - **NOT ACCESSED / NOT SUPPLIED**
+6. Separate original requirements draft, clarification document, walkthrough document with embedded visuals
+   - **NOT ACCESSED separately**
+   - Only consolidated text representation was available
+   - Original images, screenshots, and diagrams were unavailable for direct validation (`Combined Contact_Relationship_Management_Combined_Source_Document.docx`, Document Control; Section 1)

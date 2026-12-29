@@ -1,0 +1,1095 @@
+# Low-Level Design (LLD) — Contact Relationship Management
+
+---
+
+# Low-Level Design (LLD) — Contact Relationship Management
+
+---
+
+# 1. Document Information
+
+| Field             | Description                                                                                  |
+|-------------------|---------------------------------------------------------------------------------------------|
+| Document Title    | Low-Level Design                                                                            |
+| Version           | 0.9                                                                                         |
+| Status            | Draft / Review                                                                              |
+| Related HLD       | High-Level Design (HLD) — Contact Relationship Management, Version 1.0, Draft for Review    |
+| Prepared By       | Enterprise Solution Design LLD Agent                                                        |
+| Date              | 2024-06-13                                                                                  |
+
+---
+
+# 2. Introduction
+
+## Purpose
+This Low-Level Design (LLD) elaborates the architecture and requirements defined in the HLD for the Contact Relationship Management (CRM) capability within the DRAGONFLY project. It translates the high-level architecture, business requirements, and workflows into detailed technical specifications suitable for implementation planning, development, and QA.
+
+## Scope
+The LLD covers all in-scope components, workflows, data entities, interfaces, business rules, and security controls as defined in the HLD and consolidated source document. It does not introduce new business requirements or architectural components outside the approved HLD.
+
+## Intended Audience
+- Solution architects
+- Backend and frontend developers
+- QA engineers
+- Technical leads
+- Security and compliance reviewers
+- Stakeholders and architecture reviewers
+
+## Reference Documents
+- High-Level Design (HLD) — Contact Relationship Management, v1.0, Draft
+- Combined Contact_Relationship_Management_Combined_Source_Document.docx
+
+## Relationship with HLD
+This LLD is directly derived from the HLD and supporting consolidated source. All design elaborations are traceable to HLD components, requirement IDs, and documented business rules. No architectural redesign or scope expansion is performed.
+
+## Assumptions and Limitations
+- All information is classified as DOCUMENTED, DERIVED, PROPOSED, OPEN DECISION, or NOT SPECIFIED.
+- Technology stack is inherited from workflow parameters: Vue.js (frontend), Node.js + NestJS (backend), PostgreSQL (database), infrastructure NOT SPECIFIED.
+- No deployment, hosting, or infrastructure details are assumed.
+- All unresolved business and technical decisions are explicitly identified.
+- No images or diagrams from the original source are available; all diagrams are generated based on text descriptions.
+
+---
+
+# 3. Solution Overview
+
+## Solution Description
+The CRM capability manages durable relationships between external contacts (Friends & Family, F&F) and incarcerated individuals (II) within an agency. It supports independent product-specific authorization outcomes (Voice, Video, Email, future Text), policy-driven approval workflows, manual review, unified operational views, and audit history, while preserving authoritative boundaries for identity, policy, eligibility, and notification.
+
+## Architectural Overview
+The architecture is layered:
+- **Experience Layer:** Vue.js frontend (proposed), Securus Online, Facility Admin Portal, II Tablet App.
+- **Application Layer:** Node.js + NestJS backend (proposed), with logical modules for relationship management, product authorization, policy resolution, workflow coordination, unified view, audit, and outcome publication.
+- **Persistence Layer:** PostgreSQL (proposed) for CRM-owned data.
+
+## Major Components and Responsibilities
+- **Relationship Management:** Durable F&F–II relationship, source, lifecycle, block history.
+- **Pair-Product Request & Authorization Management:** Product-specific requests and outcomes.
+- **Policy Resolution:** Site-aware policy evaluation for product availability and approval mode.
+- **Approval Workflow Coordination:** Automatic/manual approval branching, evidence checks, staff routing.
+- **Unified View Aggregation:** Aggregated relationship, product, and eligibility status.
+- **Audit History Management:** Complete audit trail of actions and decisions.
+- **Outcome Publication:** Publishing outcomes to dependent capabilities and notification triggers.
+
+## Overall Processing Approach
+- F&F or agency feed initiates relationship creation.
+- Policy is evaluated for product availability and approval mode.
+- Product-specific requests are created and processed.
+- Manual requests are routed to staff for review.
+- Unified views and audit trails are maintained.
+- Outcomes are published to dependent systems.
+
+### Architecture Overview Diagram
+
+```mermaid
+flowchart LR
+    subgraph CHAN["Experience Layer"]
+        FFUI["Securus Online"]
+        ADMINUI["Facility Admin Portal"]
+        IICAPP["II Tablet App"]
+        VUE["Vue.js Frontend (PROPOSED)"]
+    end
+
+    subgraph APP["Application Layer"]
+        API["Node.js + NestJS Backend (PROPOSED)"]
+        REL["Relationship Management"]
+        PPR["Pair-Product Request & Authorization"]
+        POL["Policy Resolution"]
+        WF["Approval Workflow"]
+        UV["Unified View"]
+        AUD["Audit History"]
+        PUB["Outcome Publication"]
+    end
+
+    subgraph DATA["Persistence Layer"]
+        PG["PostgreSQL (PROPOSED)"]
+    end
+
+    FFUI --> VUE
+    ADMINUI --> VUE
+    IICAPP --> VUE
+    VUE --> API
+    API --> REL
+    API --> PPR
+    API --> POL
+    API --> WF
+    API --> UV
+    API --> AUD
+    API --> PUB
+    REL --> PG
+    PPR --> PG
+    AUD --> PG
+    UV --> PG
+```
+*Diagram: Layered architecture with experience, application, and persistence layers. Technology allocations are PROPOSED per workflow constraints.*
+
+---
+
+# 4. Detailed Component Design
+
+## 4.1 Relationship Management
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Component Name    | Relationship Management                                                                      |
+| Purpose           | Maintain durable F&F–II relationships, source, creation date, lifecycle, and block history.  |
+| Responsibilities  | Create/locate relationships, record source, manage lifecycle and blocks, prevent duplicates. |
+| Inputs            | F&F request, agency feed, admin actions                                                      |
+| Outputs           | Durable relationship state, lifecycle, block history                                         |
+| Dependencies      | Pair-Product Request & Authorization, Unified View, Audit, PostgreSQL                        |
+| Processing Logic  | - Create or locate relationship on request<br>- Record source and creation date<br>- Manage lifecycle and block status<br>- Prevent duplicate active relationships (matching logic TBD) |
+| Business Rules    | CR-001, CR-002, CR-003, CR-004, CR-005, RL-001, RL-003, RL-004                              |
+| Validations       | Unique F&F–II–agency per active relationship; source and creation date required              |
+| Exception Handling| Duplicate match ambiguity: do not auto-merge; missing identifiers: flag for manual review    |
+| Security          | Access restricted by role and agency scope                                                   |
+
+### Module/Class Design (PROPOSED)
+| Module/Class           | Responsibility                                 | Methods/Signatures (PROPOSED)                                   |
+|------------------------|------------------------------------------------|------------------------------------------------------------------|
+| RelationshipModule     | NestJS module boundary                         |                                                                  |
+| RelationshipController | API endpoints for relationship ops             | createRelationship(dto), getRelationship(id), blockRelationship(id), ... |
+| RelationshipService    | Business logic                                 | createOrLocate(dto), block(id), unblock(id), ...                 |
+| RelationshipRepository | Persistence                                    | findByFfIiAgency(ffId, iiId, agencyId), save(entity), ...        |
+| RelationshipDTO        | Data transfer object                           | ffId, iiId, agencyId, source, createdAt, status, ...             |
+
+### Frontend Component (PROPOSED)
+| Component Name         | Responsibility                                 | Inputs/Props                | Events/Outputs               |
+|------------------------|------------------------------------------------|-----------------------------|------------------------------|
+| RelationshipForm       | Create/locate relationship                     | ffId, iiId, agencyId        | onRelationshipCreated        |
+| RelationshipList       | Display relationships                          | relationships[]             | onSelectRelationship         |
+| RelationshipBlock      | Block/unblock relationship                     | relationshipId, status      | onBlock, onUnblock           |
+
+---
+
+## 4.2 Pair-Product Request & Authorization Management
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Component Name    | Pair-Product Request & Authorization Management                                              |
+| Purpose           | Manage product-specific requests and authorization outcomes                                  |
+| Responsibilities  | Create/update requests per product, manage status (Incomplete, Pending, Approved, Rejected)  |
+| Inputs            | Relationship context, policy outcome, evidence, staff decisions                              |
+| Outputs           | Product request state, authorization outcome                                                 |
+| Dependencies      | Policy Resolution, Approval Workflow, Unified View, Audit, PostgreSQL                        |
+| Processing Logic  | - For each available product, create/update request<br>- Set status based on evidence and policy<br>- Route manual requests to staff<br>- Record decisions and audit |
+| Business Rules    | PA-001, PA-002, PA-003, PA-004, PA-005, PA-006, PA-007, PA-008, PA-009                      |
+| Validations       | Evidence presence, policy compliance, status transitions                                     |
+| Exception Handling| Missing evidence: Incomplete; manual review: Pending; staff rejection: Rejected              |
+| Security          | Access restricted by role and agency scope                                                   |
+
+### Module/Class Design (PROPOSED)
+| Module/Class           | Responsibility                                 | Methods/Signatures (PROPOSED)                                   |
+|------------------------|------------------------------------------------|------------------------------------------------------------------|
+| ProductRequestModule   | NestJS module boundary                         |                                                                  |
+| ProductRequestController| API endpoints for product requests             | createRequest(dto), updateStatus(id, status), ...                |
+| ProductRequestService  | Business logic                                 | createOrUpdate(dto), evaluateStatus(id), ...                     |
+| ProductRequestRepository| Persistence                                   | findByRelationshipAndProduct(relId, product), save(entity), ...  |
+| ProductRequestDTO      | Data transfer object                           | relationshipId, product, status, evidence, ...                   |
+
+### Frontend Component (PROPOSED)
+| Component Name         | Responsibility                                 | Inputs/Props                | Events/Outputs               |
+|------------------------|------------------------------------------------|-----------------------------|------------------------------|
+| ProductRequestForm     | Submit product-specific request                | relationshipId, product     | onRequestSubmitted           |
+| ProductRequestStatus   | Display status                                 | requestId, status           | onStatusChange               |
+
+---
+
+## 4.3 Policy Resolution
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Component Name    | Policy Resolution                                                                            |
+| Purpose           | Evaluate effective policy for product availability, approval mode, evidence requirements      |
+| Responsibilities  | Query policy/configuration, determine applicable products and approval paths                  |
+| Inputs            | II current site, relationship/product context                                                |
+| Outputs           | Product availability, approval mode, evidence requirements                                   |
+| Dependencies      | Policy/Configuration capability (external), Approval Workflow                                |
+| Processing Logic  | - Identify II site<br>- Query policy for product availability and approval mode<br>- Apply site-level overrides<br>- Return effective settings |
+| Business Rules    | PO-001, PO-002, PO-003, PO-004, PO-005, PO-006                                              |
+| Validations       | Policy data presence, override precedence                                                    |
+| Exception Handling| Missing policy: error; unavailable product: suppress request                                 |
+| Security          | Access restricted to internal use                                                            |
+
+### Module/Class Design (PROPOSED)
+| Module/Class           | Responsibility                                 | Methods/Signatures (PROPOSED)                                   |
+|------------------------|------------------------------------------------|------------------------------------------------------------------|
+| PolicyModule           | NestJS module boundary                         |                                                                  |
+| PolicyService          | Policy evaluation logic                        | getEffectivePolicy(iiId, product), isProductAvailable(iiId, product), ... |
+
+---
+
+## 4.4 Approval Workflow Coordination
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Component Name    | Approval Workflow Coordination                                                               |
+| Purpose           | Coordinate automatic/manual approval, evidence checks, staff routing                         |
+| Responsibilities  | Branch workflow, manage status transitions, route to staff                                   |
+| Inputs            | Product request, evidence, policy outcome, staff decisions                                   |
+| Outputs           | Updated request status, audit events                                                         |
+| Dependencies      | Product Request, Policy Resolution, Audit, Admin Portal                                      |
+| Processing Logic  | - Check evidence<br>- If required evidence missing: Incomplete<br>- If manual: Pending, route to staff<br>- Staff decision: update status, record audit |
+| Business Rules    | PA-003, PA-004, PA-005, PA-006, PA-007                                                      |
+| Validations       | Evidence presence, approval mode, staff authorization                                        |
+| Exception Handling| Missing evidence: Incomplete; staff rejection: Rejected                                      |
+| Security          | Staff actions restricted by role, site, agency                                               |
+
+### Module/Class Design (PROPOSED)
+| Module/Class           | Responsibility                                 | Methods/Signatures (PROPOSED)                                   |
+|------------------------|------------------------------------------------|------------------------------------------------------------------|
+| WorkflowModule         | NestJS module boundary                         |                                                                  |
+| WorkflowService        | Workflow logic                                 | evaluateRequest(requestId), routeToStaff(requestId), ...         |
+
+---
+
+## 4.5 Unified View Aggregation
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Component Name    | Unified View Aggregation                                                                     |
+| Purpose           | Aggregate relationship, product status, and external eligibility for operational view         |
+| Responsibilities  | Query CRM and eligibility, assemble unified view                                             |
+| Inputs            | Search/view request, CRM data, external eligibility                                          |
+| Outputs           | Unified operational view                                                                     |
+| Dependencies      | Product Request, Relationship, Eligibility capability (external)                             |
+| Processing Logic  | - Query CRM for relationship and product status<br>- Query eligibility<br>- Assemble and return unified view |
+| Business Rules    | CC-003, CC-004                                                                              |
+| Validations       | Role and agency scope, data completeness                                                     |
+| Exception Handling| Missing eligibility: flag as unavailable                                                     |
+| Security          | Access restricted by role and agency scope                                                   |
+
+### Module/Class Design (PROPOSED)
+| Module/Class           | Responsibility                                 | Methods/Signatures (PROPOSED)                                   |
+|------------------------|------------------------------------------------|------------------------------------------------------------------|
+| UnifiedViewModule      | NestJS module boundary                         |                                                                  |
+| UnifiedViewService     | Aggregation logic                              | getUnifiedView(searchParams), ...                                |
+
+---
+
+## 4.6 Audit History Management
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Component Name    | Audit History Management                                                                     |
+| Purpose           | Record all actions, decisions, blocks, and lifecycle changes                                 |
+| Responsibilities  | Persist audit events with actor, timestamp, action, and context                              |
+| Inputs            | Domain actions and decisions                                                                 |
+| Outputs           | Audit history records                                                                        |
+| Dependencies      | All CRM modules, PostgreSQL                                                                  |
+| Processing Logic  | - On every action/decision, record audit event<br>- Store in PostgreSQL                      |
+| Business Rules    | CC-005, PA-009                                                                              |
+| Validations       | Required fields: actor, timestamp, action, context                                           |
+| Exception Handling| Audit persistence failure: log error, escalate                                               |
+| Security          | Audit access restricted by role and agency scope                                             |
+
+### Module/Class Design (PROPOSED)
+| Module/Class           | Responsibility                                 | Methods/Signatures (PROPOSED)                                   |
+|------------------------|------------------------------------------------|------------------------------------------------------------------|
+| AuditModule            | NestJS module boundary                         |                                                                  |
+| AuditService           | Audit logic                                    | recordEvent(eventDto), getAuditHistory(entityId), ...            |
+| AuditRepository        | Persistence                                    | save(event), findByEntity(entityId), ...                         |
+| AuditEventDTO          | Data transfer object                           | entityId, action, actor, timestamp, context, ...                 |
+
+---
+
+## 4.7 Outcome Publication
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Component Name    | Outcome Publication                                                                          |
+| Purpose           | Publish relationship and authorization outcomes to dependent capabilities and notifications   |
+| Responsibilities  | Trigger outcome publication on state changes                                                 |
+| Inputs            | State changes (relationship, authorization)                                                  |
+| Outputs           | Published outcomes to dependent systems                                                      |
+| Dependencies      | Notification capability (external), Dependent capabilities (external)                        |
+| Processing Logic  | - On state change, publish outcome<br>- Mechanism NOT SPECIFIED                              |
+| Business Rules    | CC-006                                                                                       |
+| Validations       | Publication trigger on state change                                                          |
+| Exception Handling| Publication failure: log error, escalate                                                     |
+| Security          | Publication restricted to authorized systems                                                 |
+
+---
+
+### Component Interaction Diagram
+
+```mermaid
+flowchart LR
+    REL["Relationship Management"]
+    PPR["Pair-Product Request & Authorization"]
+    POL["Policy Resolution"]
+    WF["Approval Workflow"]
+    UV["Unified View"]
+    AUD["Audit History"]
+    PUB["Outcome Publication"]
+    POLICY["Policy/Config Capability"]
+    ELIG["Eligibility Capability"]
+    ADMINUI["Facility Admin Portal"]
+    DEPS["Dependent Capabilities"]
+    NOTIFY["Notification Capability"]
+
+    REL --> POL
+    POL --> PPR
+    PPR --> WF
+    WF --> ADMINUI
+    ADMINUI --> WF
+    WF --> PPR
+    REL --> UV
+    PPR --> UV
+    ELIG --> UV
+    POLICY --> POL
+    REL --> AUD
+    PPR --> AUD
+    WF --> AUD
+    REL --> PUB
+    PPR --> PUB
+    PUB --> DEPS
+    PUB --> NOTIFY
+```
+*Diagram: Internal CRM component interactions and external dependencies.*
+
+---
+
+### UML Class Diagram (PROPOSED)
+
+```mermaid
+classDiagram
+    class Relationship {
+        +UUID id
+        +UUID ffId
+        +UUID iiId
+        +UUID agencyId
+        +String source
+        +DateTime createdAt
+        +String status
+        +block()
+        +unblock()
+    }
+    class ProductRequest {
+        +UUID id
+        +UUID relationshipId
+        +String product
+        +String status
+        +String evidence
+        +DateTime requestedAt
+        +approve()
+        +reject()
+        +setIncomplete()
+        +setPending()
+    }
+    class PolicyService {
+        +getEffectivePolicy(iiId, product)
+        +isProductAvailable(iiId, product)
+    }
+    class WorkflowService {
+        +evaluateRequest(requestId)
+        +routeToStaff(requestId)
+    }
+    class UnifiedViewService {
+        +getUnifiedView(searchParams)
+    }
+    class AuditEvent {
+        +UUID id
+        +String entityType
+        +UUID entityId
+        +String action
+        +String actor
+        +DateTime timestamp
+        +String context
+    }
+    Relationship "1" -- "many" ProductRequest : has
+    Relationship "1" -- "many" AuditEvent : audited by
+    ProductRequest "1" -- "many" AuditEvent : audited by
+```
+*Diagram: Proposed class structure for CRM domain.*
+
+---
+
+# 5. Detailed Workflow Design
+
+## 5.1 F&F-Initiated Relationship and Product Authorization
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Workflow Name     | F&F-Initiated Relationship and Product Authorization                                         |
+| Business Purpose  | Allow F&F to create a relationship and request product authorization with an II              |
+| Trigger           | F&F initiates request after II selection in Securus Online                                   |
+| Preconditions     | F&F account exists, II selected, facility known                                              |
+| Participating Components | Vue.js frontend, Relationship Management, Policy Resolution, Product Request, Approval Workflow, Audit, Outcome Publication |
+| Step-by-Step Processing | 1. F&F selects II in UI<br>2. CRM receives request<br>3. Locate/create relationship<br>4. Identify II site<br>5. Resolve policy<br>6. Create product requests<br>7. Check evidence<br>8. Set status (Incomplete/Pending/Approved)<br>9. Route manual requests to staff<br>10. Staff reviews and decides<br>11. Record outcome and audit<br>12. Publish outcomes |
+| Decision Points   | Evidence present? Approval mode automatic?                                                   |
+| Business Rule Execution | CR-001, PA-001, PA-003, PA-004, PA-005, PA-006, PA-007                                |
+| Expected Output   | Relationship created/located, product requests with status, audit record, outcome published  |
+| Postconditions    | Relationship and product requests persisted, audit updated                                   |
+| Exception and Failure Scenarios | Missing evidence: Incomplete; unavailable product: request not created; staff rejection: Rejected |
+
+### Workflow Diagram
+
+```mermaid
+flowchart TD
+    A1["F&F selects II in UI"]
+    A2["CRM receives request"]
+    A3["Locate or create relationship"]
+    A4["Identify II site"]
+    A5["Resolve policy"]
+    A6["Create product requests"]
+    A7{"Required evidence present?"}
+    A8["Set Incomplete"]
+    A9{"Approval mode Automatic?"}
+    A10["Set Approved"]
+    A11["Set Pending"]
+    A12["Route to staff"]
+    A13["Staff reviews and decides"]
+    A14["Record Approved/Rejected"]
+    A15["Update audit"]
+    A16["Publish outcomes"]
+
+    A1 --> A2
+    A2 --> A3
+    A3 --> A4
+    A4 --> A5
+    A5 --> A6
+    A6 --> A7
+    A7 -- "No" --> A8
+    A7 -- "Yes" --> A9
+    A8 --> A15
+    A9 -- "Yes" --> A10
+    A9 -- "No" --> A11
+    A10 --> A15
+    A11 --> A12
+    A12 --> A13
+    A13 --> A14
+    A14 --> A15
+    A15 --> A16
+```
+*Diagram: F&F-initiated workflow with evidence and approval branching.*
+
+### Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    participant FAM as F&F User
+    participant VUE as Vue.js Frontend
+    participant API as NestJS Backend
+    participant REL as Relationship Management
+    participant POL as Policy Resolution
+    participant PPR as Product Request
+    participant WF as Approval Workflow
+    participant STAFF as Facility Staff
+    participant AUD as Audit
+
+    FAM->>VUE: Select II, submit request
+    VUE->>API: POST /relationship-request
+    API->>REL: createOrLocate()
+    REL-->>API: Relationship
+    API->>POL: getEffectivePolicy()
+    POL-->>API: Policy
+    API->>PPR: createProductRequests()
+    PPR-->>API: ProductRequests
+    API->>WF: evaluateRequest()
+    WF-->>API: Status (Incomplete/Pending/Approved)
+    alt Manual Approval
+        API->>STAFF: Route to staff
+        STAFF->>API: Approve/Reject
+        API->>AUD: recordEvent()
+    else Automatic Approval
+        API->>AUD: recordEvent()
+    end
+    API->>VUE: Return status
+```
+*Diagram: End-to-end sequence for F&F-initiated workflow.*
+
+---
+
+## 5.2 Manual Approval Decisioning
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Workflow Name     | Manual Approval Decisioning                                                                  |
+| Business Purpose  | Allow staff to review and decide on manual or incomplete requests                            |
+| Trigger           | Manual request reaches Pending or Incomplete                                                 |
+| Preconditions     | Staff has access to permitted site/facility                                                  |
+| Participating Components | Facility Admin Portal, Approval Workflow, Product Request, Audit                      |
+| Step-by-Step Processing | 1. Staff reviews request<br>2. Staff approves/rejects<br>3. CRM records decision<br>4. Audit updated |
+| Decision Points   | Approve or Reject                                                                            |
+| Business Rule Execution | PA-006, PA-007, PA-009                                                                 |
+| Expected Output   | Product request status updated, audit record                                                 |
+| Postconditions    | Status and audit persisted                                                                   |
+| Exception and Failure Scenarios | Staff rejects previously Approved: OPEN DECISION; audit must record all actions |
+
+### Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    participant STAFF as Facility Staff
+    participant ADMIN as Admin Portal
+    participant API as CRM Backend
+    participant PPR as Product Request
+    participant AUD as Audit
+
+    STAFF->>ADMIN: Review request
+    ADMIN->>API: GET /product-request/:id
+    API->>PPR: getRequest()
+    PPR-->>API: ProductRequest
+    API-->>ADMIN: Return request
+    STAFF->>ADMIN: Approve/Reject
+    ADMIN->>API: POST /product-request/:id/decision
+    API->>PPR: updateStatus()
+    API->>AUD: recordEvent()
+    API-->>ADMIN: Return updated status
+```
+*Diagram: Manual approval workflow sequence.*
+
+---
+
+## 5.3 Agency Feed-Driven Relationship/Product Path
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Workflow Name     | Agency Feed-Driven Relationship/Product Path                                                 |
+| Business Purpose  | Ingest agency-provided pairs and create/authorize relationships and products                 |
+| Trigger           | Agency/customer feed provided                                                                |
+| Preconditions     | Feed received, format valid                                                                  |
+| Participating Components | Feed Handler, Relationship Management, Product Request, Audit                         |
+| Step-by-Step Processing | 1. Ingest feed<br>2. Normalize to domain model<br>3. Retain source<br>4. Check duplicates<br>5. Create/link relationship<br>6. Approval bypass: OPEN DECISION<br>7. Update audit |
+| Decision Points   | Duplicate match? Approval bypass?                                                            |
+| Business Rule Execution | AP-002, AP-003, AP-004, D-06                                                           |
+| Expected Output   | Relationships and product requests created/updated, audit record                             |
+| Postconditions    | Data persisted, audit updated                                                                |
+| Exception and Failure Scenarios | Ambiguous duplicate: do not merge; approval bypass: OPEN DECISION               |
+
+### Workflow Diagram
+
+```mermaid
+flowchart TD
+    F1["Feed received"]
+    F2["Ingest feed"]
+    F3["Normalize to domain model"]
+    F4["Retain source"]
+    F5["Check duplicates"]
+    F6{"Duplicate match unambiguous?"}
+    F7["Do not auto-merge"]
+    F8["Create/link relationship"]
+    F9{"Approval bypass confirmed?"}
+    F10["Set Approved"]
+    F11["OPEN DECISION: Only permit request"]
+    F12["Update audit"]
+
+    F1 --> F2
+    F2 --> F3
+    F3 --> F4
+    F4 --> F5
+    F5 --> F6
+    F6 -- "No" --> F7
+    F6 -- "Yes" --> F8
+    F8 --> F9
+    F9 -- "Yes" --> F10
+    F9 -- "No" --> F11
+    F10 --> F12
+    F11 --> F12
+```
+*Diagram: Agency feed ingestion with duplicate and approval branching.*
+
+---
+
+## 5.4 Unified View Retrieval
+
+| Attribute         | Description                                                                                   |
+|-------------------|----------------------------------------------------------------------------------------------|
+| Workflow Name     | Unified View Retrieval                                                                       |
+| Business Purpose  | Provide authorized users with a unified view of relationship, product, and eligibility status|
+| Trigger           | User searches by F&F or II                                                                   |
+| Preconditions     | User has appropriate role and agency scope                                                   |
+| Participating Components | Unified View, Relationship, Product Request, Eligibility capability                    |
+| Step-by-Step Processing | 1. User searches<br>2. CRM verifies access<br>3. Query relationship/product<br>4. Query eligibility<br>5. Assemble view |
+| Decision Points   | None                                                                                         |
+| Business Rule Execution | CC-001, CC-003, CC-004                                                                 |
+| Expected Output   | Unified view returned                                                                        |
+| Postconditions    | None                                                                                         |
+| Exception and Failure Scenarios | Missing eligibility: flag as unavailable                                       |
+
+### Workflow Diagram
+
+```mermaid
+flowchart LR
+    U1["User searches by F&F or II"]
+    U2["CRM verifies access"]
+    U3["Query relationship/product"]
+    U4["Query eligibility"]
+    U5["Assemble unified view"]
+    U6["Return view"]
+
+    U1 --> U2
+    U2 --> U3
+    U3 --> U4
+    U4 --> U5
+    U5 --> U6
+```
+*Diagram: Unified view retrieval workflow.*
+
+---
+
+# 6. Interface and API Design
+
+## 6.1 Internal API: Relationship Management (PROPOSED)
+
+| Field                | Description                                                                                 |
+|----------------------|--------------------------------------------------------------------------------------------|
+| Interface ID         | API-REL-01                                                                                 |
+| Interface Name       | Relationship Management API                                                                |
+| Source               | Vue.js Frontend                                                                            |
+| Target               | NestJS Backend                                                                             |
+| Purpose              | Create, retrieve, block/unblock relationships                                              |
+| Communication Type   | Synchronous                                                                                |
+| Protocol             | HTTP/REST (PROPOSED)                                                                      |
+| Endpoint             | /api/relationships (PROPOSED)                                                             |
+| Method               | POST (create), GET (retrieve), PATCH (block/unblock) (PROPOSED)                           |
+| Request Structure    | { ffId, iiId, agencyId, source }                                                          |
+| Response Structure   | { relationshipId, status, createdAt, ... }                                                 |
+| Validations          | Required fields, unique active relationship                                                |
+| Error Handling       | 400 (validation), 409 (duplicate), 500 (server error)                                      |
+| Security             | JWT or session-based authentication (PROPOSED), role/agency scope authorization            |
+
+### Example Request (PROPOSED)
+```json
+POST /api/relationships
+{
+  "ffId": "uuid-ff",
+  "iiId": "uuid-ii",
+  "agencyId": "uuid-agency",
+  "source": "F&F"
+}
+```
+
+### Example Response (PROPOSED)
+```json
+{
+  "relationshipId": "uuid-rel",
+  "status": "Active",
+  "createdAt": "2024-06-13T12:00:00Z"
+}
+```
+
+---
+
+## 6.2 Internal API: Product Request & Authorization (PROPOSED)
+
+| Field                | Description                                                                                 |
+|----------------------|--------------------------------------------------------------------------------------------|
+| Interface ID         | API-PPR-01                                                                                 |
+| Interface Name       | Product Request API                                                                        |
+| Source               | Vue.js Frontend                                                                            |
+| Target               | NestJS Backend                                                                             |
+| Purpose              | Create/update product-specific authorization requests                                      |
+| Communication Type   | Synchronous                                                                                |
+| Protocol             | HTTP/REST (PROPOSED)                                                                      |
+| Endpoint             | /api/product-requests (PROPOSED)                                                          |
+| Method               | POST (create), PATCH (update status) (PROPOSED)                                           |
+| Request Structure    | { relationshipId, product, evidence }                                                      |
+| Response Structure   | { requestId, status, requestedAt, ... }                                                    |
+| Validations          | Required fields, evidence presence, policy compliance                                      |
+| Error Handling       | 400 (validation), 404 (not found), 500 (server error)                                      |
+| Security             | JWT/session, role/agency scope authorization (PROPOSED)                                   |
+
+### Example Request (PROPOSED)
+```json
+POST /api/product-requests
+{
+  "relationshipId": "uuid-rel",
+  "product": "Voice",
+  "evidence": "url-to-id-photo"
+}
+```
+
+### Example Response (PROPOSED)
+```json
+{
+  "requestId": "uuid-req",
+  "status": "Pending",
+  "requestedAt": "2024-06-13T12:05:00Z"
+}
+```
+
+---
+
+## 6.3 Internal API: Unified View (PROPOSED)
+
+| Field                | Description                                                                                 |
+|----------------------|--------------------------------------------------------------------------------------------|
+| Interface ID         | API-UV-01                                                                                  |
+| Interface Name       | Unified View API                                                                           |
+| Source               | Vue.js Frontend                                                                            |
+| Target               | NestJS Backend                                                                             |
+| Purpose              | Retrieve unified relationship, product, and eligibility status                             |
+| Communication Type   | Synchronous                                                                                |
+| Protocol             | HTTP/REST (PROPOSED)                                                                      |
+| Endpoint             | /api/unified-view (PROPOSED)                                                              |
+| Method               | GET                                                                                        |
+| Request Structure    | Query params: ffId, iiId, agencyId                                                         |
+| Response Structure   | { relationship, productStatuses[], eligibility }                                           |
+| Validations          | Role/agency scope                                                                          |
+| Error Handling       | 403 (unauthorized), 404 (not found), 500 (server error)                                    |
+| Security             | JWT/session, role/agency scope authorization (PROPOSED)                                   |
+
+---
+
+## 6.4 External Integrations
+
+| Field                | Description                                                                                 |
+|----------------------|--------------------------------------------------------------------------------------------|
+| Interface ID         | EXT-FEED-01                                                                                |
+| Interface Name       | Agency Feed Ingestion                                                                      |
+| Source               | External Agency System                                                                     |
+| Target               | CRM Backend                                                                                |
+| Purpose              | Ingest agency-provided pairs                                                               |
+| Communication Type   | File upload (Excel/CSV)                                                                    |
+| Protocol             | NOT SPECIFIED                                                                              |
+| Endpoint             | NOT SPECIFIED                                                                              |
+| Method               | NOT SPECIFIED                                                                              |
+| Request Structure    | NOT SPECIFIED                                                                              |
+| Response Structure   | NOT SPECIFIED                                                                              |
+| Validations          | NOT SPECIFIED                                                                              |
+| Error Handling       | NOT SPECIFIED                                                                              |
+| Security             | NOT SPECIFIED                                                                              |
+
+---
+
+## 6.5 API Interaction Sequence Diagram (PROPOSED)
+
+```mermaid
+sequenceDiagram
+    participant VUE as Vue.js Frontend
+    participant API as NestJS Backend
+    participant REL as Relationship Management
+    participant PPR as Product Request
+    participant UV as Unified View
+
+    VUE->>API: POST /relationships
+    API->>REL: createOrLocate()
+    REL-->>API: Relationship
+    API-->>VUE: Relationship
+
+    VUE->>API: POST /product-requests
+    API->>PPR: createOrUpdate()
+    PPR-->>API: ProductRequest
+    API-->>VUE: ProductRequest
+
+    VUE->>API: GET /unified-view
+    API->>UV: getUnifiedView()
+    UV-->>API: UnifiedView
+    API-->>VUE: UnifiedView
+```
+*Diagram: Proposed API interaction sequence.*
+
+---
+
+# 7. Data Design
+
+## 7.1 Data Entities and Structures
+
+| Entity / Object        | Attribute           | Data Type (PostgreSQL) | Mandatory | Description                                 |
+|------------------------|--------------------|------------------------|-----------|---------------------------------------------|
+| Relationship           | id                 | UUID                   | Yes       | Unique relationship ID                      |
+|                        | ff_id              | UUID                   | Yes       | F&F contact ID                              |
+|                        | ii_id              | UUID                   | Yes       | Incarcerated individual ID                  |
+|                        | agency_id          | UUID                   | Yes       | Agency ID                                   |
+|                        | source             | VARCHAR(32)            | Yes       | Relationship source (F&F, feed, etc.)       |
+|                        | created_at         | TIMESTAMP              | Yes       | Creation timestamp                          |
+|                        | status             | VARCHAR(16)            | Yes       | Lifecycle status (Active, Inactive, Blocked)|
+|                        | block_reason       | VARCHAR(128)           | No        | Reason for block                            |
+|                        | block_at           | TIMESTAMP              | No        | Block timestamp                             |
+| ProductRequest         | id                 | UUID                   | Yes       | Unique request ID                           |
+|                        | relationship_id    | UUID                   | Yes       | FK to Relationship                          |
+|                        | product            | VARCHAR(16)            | Yes       | Product (Voice, Video, Email, Text)         |
+|                        | status             | VARCHAR(16)            | Yes       | Incomplete, Pending, Approved, Rejected     |
+|                        | evidence           | TEXT                   | No        | Evidence (URL or reference)                 |
+|                        | requested_at       | TIMESTAMP              | Yes       | Request timestamp                           |
+|                        | decision_at        | TIMESTAMP              | No        | Decision timestamp                          |
+|                        | decision_by        | UUID                   | No        | Staff user ID                               |
+|                        | decision_reason    | VARCHAR(128)           | No        | Reason for decision                         |
+| AuditEvent             | id                 | UUID                   | Yes       | Unique audit event ID                       |
+|                        | entity_type        | VARCHAR(32)            | Yes       | Relationship, ProductRequest, etc.          |
+|                        | entity_id          | UUID                   | Yes       | ID of audited entity                        |
+|                        | action             | VARCHAR(32)            | Yes       | Action performed                            |
+|                        | actor              | UUID                   | Yes       | User who performed action                   |
+|                        | timestamp          | TIMESTAMP              | Yes       | When action occurred                        |
+|                        | context            | JSONB                  | No        | Additional context                          |
+
+---
+
+## 7.2 Data Relationships
+
+- **Relationship** (1) — (N) **ProductRequest**
+- **Relationship** (1) — (N) **AuditEvent**
+- **ProductRequest** (1) — (N) **AuditEvent**
+
+### Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    RELATIONSHIP {
+        UUID id PK
+        UUID ff_id
+        UUID ii_id
+        UUID agency_id
+        VARCHAR source
+        TIMESTAMP created_at
+        VARCHAR status
+        VARCHAR block_reason
+        TIMESTAMP block_at
+    }
+    PRODUCT_REQUEST {
+        UUID id PK
+        UUID relationship_id FK
+        VARCHAR product
+        VARCHAR status
+        TEXT evidence
+        TIMESTAMP requested_at
+        TIMESTAMP decision_at
+        UUID decision_by
+        VARCHAR decision_reason
+    }
+    AUDIT_EVENT {
+        UUID id PK
+        VARCHAR entity_type
+        UUID entity_id
+        VARCHAR action
+        UUID actor
+        TIMESTAMP timestamp
+        JSONB context
+    }
+    RELATIONSHIP ||--o{ PRODUCT_REQUEST : "has"
+    RELATIONSHIP ||--o{ AUDIT_EVENT : "audited by"
+    PRODUCT_REQUEST ||--o{ AUDIT_EVENT : "audited by"
+```
+*Diagram: Proposed CRM data model.*
+
+---
+
+## 7.3 Data Mapping and Transformation
+
+| Source Field         | Target Field         | Transformation Rule                | Validation                |
+|----------------------|---------------------|------------------------------------|---------------------------|
+| Feed.ff_id           | Relationship.ff_id  | Direct mapping                     | Must be valid UUID        |
+| Feed.ii_id           | Relationship.ii_id  | Direct mapping                     | Must be valid UUID        |
+| Feed.agency_id       | Relationship.agency_id| Direct mapping                    | Must be valid UUID        |
+| Feed.product         | ProductRequest.product| Direct mapping                    | Must be valid product     |
+| Feed.status          | ProductRequest.status| Map to allowed statuses            | Must be allowed value     |
+
+---
+
+## 7.4 Data Lifecycle
+
+- **Creation:** On F&F request or feed ingestion, create relationship and product requests.
+- **Updates:** Product request status updated by workflow, staff decisions, or policy changes.
+- **Retention:** Retention rules for relationship, authorization, block, and audit history are OPEN DECISION.
+- **Archival/Deletion:** No deletion by F&F; block preserves history. Retention/deletion policy is OPEN DECISION.
+
+---
+
+# 8. Business Logic and Validation Design
+
+| Rule ID | Business Rule                                                                 | Conditions                                   | Expected Behaviour                         | Validation / Outcome                       |
+|---------|-------------------------------------------------------------------------------|----------------------------------------------|--------------------------------------------|--------------------------------------------|
+| CR-001  | Maintain one durable relationship per F&F–II–agency                           | On create/locate                             | Prevent duplicate active relationships     | Unique constraint, error on duplicate      |
+| PA-001  | Separate Pair-Product Request per product                                     | For each available product                   | Create/update independent requests         | Each product has its own request           |
+| PA-003  | Use Incomplete, Pending, Approved, Rejected statuses                          | On product request                           | Set status based on evidence and policy    | Status field validation                    |
+| PA-004  | Incomplete requests remain editable, visible to admin                         | Evidence missing                             | Set Incomplete, allow admin action         | Editable, visible to admin                 |
+| PA-005  | Approve Automatic request when criteria satisfied                             | Policy = Automatic, evidence present         | Set Approved                              | Status updated                             |
+| PA-006  | Manual requests set Pending, routed to staff                                  | Policy = Manual, evidence present            | Set Pending, route to staff                | Status updated, staff notified             |
+| PA-007  | Staff can decide all/individual products                                      | On staff review                              | Allow bulk or per-product decision         | UI/logic supports both                     |
+| PA-008  | Product outcome does not delete/end relationship                              | On product status change                     | Relationship remains                       | No delete on product outcome               |
+| RL-003  | F&F cannot delete relationship; block preserves history                       | On block action                              | Set status Blocked, preserve data          | Status updated, data retained              |
+| AP-004  | Do not auto-merge ambiguous duplicates                                        | On feed ingestion                            | Flag for manual review                     | No merge, manual intervention              |
+
+### Decision Table: Product Request Status
+
+| Evidence Present | Approval Mode | Staff Action | Resulting Status |
+|------------------|--------------|--------------|------------------|
+| No               | Any          | N/A          | Incomplete       |
+| Yes              | Automatic    | N/A          | Approved         |
+| Yes              | Manual       | Pending      | Pending          |
+| Yes              | Manual       | Approve      | Approved         |
+| Yes              | Manual       | Reject       | Rejected         |
+
+---
+
+# 9. Error Handling and Recovery Design
+
+| Error ID | Component         | Failure Scenario                        | Detection           | Handling Approach         | Recovery                |
+|----------|-------------------|-----------------------------------------|---------------------|--------------------------|-------------------------|
+| E-001    | Relationship      | Duplicate active relationship           | On create           | 409 error, prevent save  | User notified           |
+| E-002    | Product Request   | Missing evidence                        | On request          | Set Incomplete           | Allow edit/resubmit     |
+| E-003    | Product Request   | Unavailable product at site             | On policy eval      | Do not create request    | User notified           |
+| E-004    | Feed Handler      | Ambiguous duplicate in feed             | On ingestion        | Flag, do not merge       | Manual intervention     |
+| E-005    | Approval Workflow | Staff rejects previously Approved       | On staff action     | OPEN DECISION            | TBD                     |
+| E-006    | Audit             | Audit persistence failure               | On record event     | Log error, escalate      | Retry or manual review  |
+| E-007    | API               | Unauthorized access                     | On API call         | 403 error                | User notified           |
+| E-008    | API               | Validation error                        | On API call         | 400 error                | User notified           |
+
+---
+
+# 10. Security Design
+
+| Security Area         | Detailed Design                                                                 | Applicable Component         | Status           |
+|-----------------------|---------------------------------------------------------------------------------|------------------------------|------------------|
+| Authentication        | JWT/session-based authentication (PROPOSED)                                     | All APIs                     | PROPOSED         |
+| Authorization         | Role and agency scope enforced on all actions                                   | All APIs, workflows          | DOCUMENTED       |
+| Access control        | Staff can only see/manage pairs for permitted sites/facilities                  | Unified View, Admin Portal   | DOCUMENTED       |
+| Data protection       | Sensitive data (evidence, audit) restricted to authorized users                 | ProductRequest, Audit        | PROPOSED         |
+| Encryption            | At-rest and in-transit encryption (PROPOSED)                                   | PostgreSQL, API              | PROPOSED         |
+| Sensitive data        | Evidence URLs/attachments not exposed to unauthorized users                     | ProductRequest               | PROPOSED         |
+| Audit logging         | All actions recorded with actor, timestamp, context                             | Audit                        | DOCUMENTED       |
+| Security validation   | Input validation, output encoding                                               | All APIs                     | PROPOSED         |
+
+---
+
+# 11. Non-Functional Design
+
+| NFR Category   | HLD Requirement                                   | Detailed Design Approach                                  | Measurement / Target | Status           |
+|----------------|---------------------------------------------------|-----------------------------------------------------------|---------------------|------------------|
+| Auditability   | All actions auditable                             | Dedicated audit module, persisted in PostgreSQL           | 100% coverage       | ADDRESSED        |
+| Access control | Role/agency scope restriction                     | Enforced on all APIs and UI actions                       | 100% coverage       | ADDRESSED        |
+| Maintainability| Policy/config externalized                        | Policy read from external capability                      | N/A                 | ADDRESSED        |
+| Interoperability| Outcome publication to dependents                | Outcome publication module, integration points            | N/A                 | ADDRESSED        |
+| Observability  | Audit trail, operational logging                  | Audit + structured logs (PROPOSED)                        | N/A                 | PARTIALLY ADDRESSED|
+| Performance    | NOT SPECIFIED                                     | No quantitative target                                   | NOT SPECIFIED       | NOT SPECIFIED    |
+| Scalability    | NOT SPECIFIED                                     | No scale pattern asserted                                | NOT SPECIFIED       | NOT SPECIFIED    |
+| Availability   | NOT SPECIFIED                                     | No HA/availability design asserted                       | NOT SPECIFIED       | NOT SPECIFIED    |
+| Reliability    | NOT SPECIFIED                                     | No recovery/rollback design asserted                     | NOT SPECIFIED       | NOT SPECIFIED    |
+| Security       | Role/agency scope, privacy/compliance TBD         | See Security Design                                      | N/A                 | PARTIALLY ADDRESSED|
+
+---
+
+# 12. Deployment and Configuration Design
+
+- **Application components:** Vue.js frontend, Node.js + NestJS backend, PostgreSQL database (all PROPOSED).
+- **Runtime dependencies:** Policy/Config capability, Eligibility capability, Notification, Admin Portal, Securus Online.
+- **Environment configuration:** NOT SPECIFIED.
+- **Configuration parameters:** NOT SPECIFIED.
+- **External dependencies:** As above.
+- **Network/connectivity requirements:** NOT SPECIFIED.
+- **Deployment considerations:** NOT SPECIFIED.
+- **Infrastructure:** NOT SPECIFIED.
+
+*No deployment diagram included due to lack of information.*
+
+---
+
+# 13. Logging and Monitoring Design
+
+| Component         | Event / Activity                  | Log Information                       | Monitoring Requirement      | Alert Condition         |
+|-------------------|-----------------------------------|---------------------------------------|----------------------------|------------------------|
+| Relationship      | Create, block, unblock            | Action, actor, timestamp, context     | Log all changes            | Failure to persist     |
+| Product Request   | Create, status change             | Action, actor, timestamp, status      | Log all changes            | Failure to persist     |
+| Audit             | All actions                       | Full audit event                      | Log all events             | Audit failure          |
+| API               | Errors, unauthorized access       | Error code, user, endpoint            | Log errors                 | Excessive errors       |
+| Feed Handler      | Ingestion, duplicate detection    | Feed source, action, result           | Log all ingestions         | Ingestion failure      |
+
+*Operational monitoring, health checks, and alerting are PROPOSED and require further specification.*
+
+---
+
+# 14. Detailed Design Decisions
+
+| Decision ID | Design Area         | Decision Description                                                                 | Rationale                                  | Source         | Status           |
+|-------------|--------------------|--------------------------------------------------------------------------------------|---------------------------------------------|----------------|------------------|
+| AD-01       | Relationship Model | Separate durable relationship from product authorization                             | Preserve pair independently                 | HLD, CR-001    | DOCUMENTED       |
+| AD-02       | Product Requests   | Maintain separate request per product                                                | Support independent outcomes                | HLD, PA-001    | DOCUMENTED       |
+| AD-03       | Policy Evaluation  | Use II site and policy to determine product availability/approval                    | Site-aware branching                        | HLD, PO-001    | DOCUMENTED       |
+| AD-04       | Manual Review      | Route manual requests to staff                                                       | Human-in-the-loop                           | HLD, PA-006    | DOCUMENTED       |
+| AD-05       | Unified View       | Aggregate relationship, product, eligibility status                                  | Operational visibility                      | HLD, CC-003    | DOCUMENTED       |
+| AD-06       | Auditability       | Record all actions with actor, timestamp, context                                    | Compliance, traceability                    | HLD, CC-005    | DOCUMENTED       |
+| AD-07       | Feed Handling      | Do not auto-merge ambiguous duplicates                                               | Prevent data loss/conflict                  | HLD, AP-004    | DOCUMENTED       |
+| LLD-AD-01   | API Design         | Use RESTful APIs with JWT/session authentication (PROPOSED)                          | Standard practice, security                 | LLD            | PROPOSED         |
+| LLD-AD-02   | Data Model         | Use PostgreSQL with UUID PKs, status enums, audit tables (PROPOSED)                  | Consistency, traceability                   | LLD            | PROPOSED         |
+| LLD-AD-03   | Logging            | Use structured application logging (PROPOSED)                                        | Observability                               | LLD            | PROPOSED         |
+
+---
+
+# 15. Assumptions, Risks and Dependencies
+
+## 15.1 Assumptions
+
+| ID   | Assumption                                              | Impact                                 | Status    |
+|------|---------------------------------------------------------|----------------------------------------|-----------|
+| A-01 | Workflow stack is approved target technology            | Drives design, not implementation      | OPEN      |
+| A-02 | PostgreSQL only for CRM-owned data                      | Prevents external data ownership       | OPEN      |
+| A-03 | No infrastructure/deployment info available             | No deployment design in LLD            | OPEN      |
+
+## 15.2 Risks
+
+| ID   | Risk                                                    | Impact                                 | Mitigation                |
+|------|---------------------------------------------------------|----------------------------------------|---------------------------|
+| R-01 | Feed approval behavior unresolved                       | Workflow, state model may change       | Confirm with stakeholders |
+| R-02 | Incomplete handling inconsistent                        | Workflow, UI, and API may be incorrect | Confirm canonical rule    |
+| R-03 | Staff rejection of Approved request unclear             | State model, audit, downstream impact  | Confirm transition        |
+| R-04 | Unique identifier for duplicates unresolved             | Data integrity, feed linking           | Approve identifier        |
+| R-05 | Retention rules TBD                                     | Data lifecycle, compliance             | Approve retention policy  |
+
+## 15.3 Dependencies
+
+| ID   | Dependency                        | Dependent Component         | Impact                                 |
+|------|-----------------------------------|----------------------------|----------------------------------------|
+| D-01 | Policy/Config capability          | Policy Resolution          | Product availability, approval mode    |
+| D-02 | Eligibility capability            | Unified View               | Eligibility status in view             |
+| D-03 | Admin Portal                      | Approval Workflow          | Manual review path                     |
+| D-04 | Securus Online                    | Relationship Management    | F&F entry path                         |
+| D-05 | Notification capability           | Outcome Publication        | Notification triggers                  |
+| D-06 | Agency feed source                | Feed Handler               | Feed ingestion, matching               |
+
+---
+
+# 16. HLD-to-LLD Traceability
+
+| HLD Reference | HLD Component / Requirement         | LLD Section         | Detailed Design Coverage         | Status           |
+|---------------|-------------------------------------|---------------------|----------------------------------|------------------|
+| CR-001        | Durable relationship                | 4.1, 7.1            | Relationship entity, workflow    | ADDRESSED        |
+| PA-001        | Per-product request                 | 4.2, 7.1            | ProductRequest entity, workflow  | ADDRESSED        |
+| PA-003        | Statuses                            | 4.2, 8              | Status field, decision table     | ADDRESSED        |
+| PA-006        | Manual requests to staff            | 4.4, 5.2            | Approval workflow, sequence      | ADDRESSED        |
+| PO-001        | Identify II site                    | 4.3, 5.1            | Policy resolution logic          | ADDRESSED        |
+| RL-003        | Block preserves relationship        | 4.1, 8              | Block logic, status              | ADDRESSED        |
+| CC-001        | Role/agency scope restriction       | 4, 5, 10            | Security, workflow, API          | ADDRESSED        |
+| CC-003        | Unified view                        | 4.5, 5.4            | UnifiedView entity, workflow     | ADDRESSED        |
+| CC-005        | Audit history                       | 4.6, 7.1, 7.2       | AuditEvent entity, workflow      | ADDRESSED        |
+| AP-004        | No auto-merge ambiguous duplicates  | 4.1, 5.3            | Feed handler, workflow           | ADDRESSED        |
+| D-06          | Feed approval bypass                | 5.3, 15             | Workflow, risk                   | PARTIALLY ADDRESSED|
+| D-09          | Retention rules                     | 7.4, 15             | Data lifecycle, risk             | PARTIALLY ADDRESSED|
+
+---
+
+# 17. Open Questions and Pending Decisions
+
+| ID   | Question / Decision                                         | Related Component         | Impact                                 | Required Action         |
+|------|-------------------------------------------------------------|--------------------------|----------------------------------------|-------------------------|
+| Q-01 | What is the canonical relationship lifecycle state model?   | Relationship Management  | Data model, workflow                   | Stakeholder decision    |
+| Q-02 | Which relationship sources are in initial release?          | Relationship Management  | Workflow, UI, API                      | Stakeholder decision    |
+| Q-03 | What are approved rejection reasons and resubmission rules? | Approval Workflow        | Workflow, UI, API                      | Stakeholder decision    |
+| Q-04 | Does agency feed bypass approval or only permit request?    | Feed Handler             | Workflow, state model                  | Stakeholder decision    |
+| Q-05 | What happens when pair disappears from agency feed?         | Feed Handler             | Data lifecycle, workflow               | Stakeholder decision    |
+| Q-06 | Is staff rejection of Approved request valid?               | Approval Workflow        | State model, audit, downstream impact  | Stakeholder decision    |
+| Q-07 | What is the unique identifier for duplicate prevention?     | Relationship Management  | Data integrity, feed linking           | Stakeholder decision    |
+| Q-08 | What are approved retention rules?                          | All persistence          | Data lifecycle, compliance             | Stakeholder decision    |
+| Q-09 | What security/privacy/compliance controls apply?            | Security                 | Security, compliance                   | Stakeholder decision    |
+| Q-10 | What is the notification subdomain and ownership?           | Outcome Publication      | Integration, workflow                  | Stakeholder decision    |
+| Q-11 | What is the deployment/runtime environment?                 | All components           | Deployment, operations                 | Stakeholder decision    |
+| Q-12 | What are explicit integration mechanisms?                   | All integrations         | API, workflow, data flow               | Stakeholder decision    |
+
+---
+
+# 18. References
+
+1. High-Level Design (HLD) — Contact Relationship Management, Version 1.0, Draft for Review
+   - Sections 1–15, Architecture, Workflows, Data, Security, NFRs, Decisions, Risks
+2. Combined Contact_Relationship_Management_Combined_Source_Document.docx
+   - Sections 1–25, Requirements CR-001 to FP-004, Open Decisions D-01 to D-14, Walkthrough, Q&A
+3. Workflow technology input parameters:
+   - Frontend: Vue.js
+   - Backend: Node.js + NestJS
+   - Database: PostgreSQL
+   - Infrastructure: None (NOT SPECIFIED)
+4. No additional source artifacts, Jira tickets, or architecture standards were supplied or reviewed.
+
+---
+
+*End of Low-Level Design (LLD) Document.*
